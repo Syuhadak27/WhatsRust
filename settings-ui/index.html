@@ -274,7 +274,7 @@
       </section>
       <section class="group" id="sec-atualizacoes">
         <h2 class="group-title">Sobre o whatRust</h2>
-        <p class="group-note">Versão <strong id="app-version">0.7.6</strong></p>
+        <p class="group-note">Versão <strong id="app-version">0.7.7</strong></p>
         <p class="group-note">Atualizações automáticas foram removidas nesta versão. Baixe novas versões pela página de releases do GitHub.</p>
         <h3>Contribuidores</h3>
         <p class="group-note">Obrigado a todas as pessoas que contribuíram com código para o whatRust.</p>
@@ -319,7 +319,7 @@
           if (cmd === 'close_app_panel') { send('close_app_panel', args); return null; }
           if (cmd === 'list_accounts') return [];
           if (cmd === 'get_lock_status') return {enabled:false, biometric_available:false, biometric_enabled:false, lock_on_launch:false, lock_on_hide:false, idle_secs:0, biometric_label:'Biometrics'};
-          if (cmd === 'notification_diagnostics') return {version:'0.7.6', accounts:[], adapters:{}, native:{}, recent:[]};
+          if (cmd === 'notification_diagnostics') return {version:'0.7.7', accounts:[], adapters:{}, native:{}, recent:[]};
           if (cmd === 'test_notification') { send('notify', {title:'whatRust', body:'Test notification'}); return 'Test sent'; }
           if (cmd === 'open_contributor') { send('open_external', {url: 'https://github.com/' + (args.login||'')}); return null; }
           send(cmd, args);

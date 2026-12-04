@@ -262,7 +262,10 @@ wrap_load_handler! {
             let Some(frame) = frame else { return };
             if frame.is_main() == 0 { return; }
 
-            let url = frame.url().map(|u| u.to_string()).unwrap_or_default();
+            let url = {
+                let u = frame.url();
+                CefString::from(&u).to_string()
+            };
             let is_settings = url.starts_with("file://") && url.contains("settings-ui");
 
             if is_settings {

@@ -251,6 +251,42 @@ impl WhatRustApp {
         }
     }
 
+    fn handle_pending_actions(&mut self) -> bool {
+        if let Some(tray) = &self.tray {
+            match tray.poll_event() {
+                Some(TrayCommand::Show) => self.toggle_visible(),
+                Some(TrayCommand::Settings) => {
+                    self.apply_visibility(true);
+                    if let Some(url) = crate::paths::settings_ui_url() {
+                        Self::navigate_browser(&url);
+                    }
+                }
+                Some(TrayCommand::Reload) => Self::reload_browser(),
+                Some(TrayCommand::Quit) => {
+                    self.persist_window_state();
+                    if let Ok(mut s) = state().lock() { s.should_quit = true; }
+                }
+                None => {}
+            }
+        }
+
+        let (unread, reload, quit, navigate_to) = if let Ok(mut s) = state().lock() {
+            let r = (s.unread, s.reload, s.should_quit, s.navigate_to.take());
+            s.reload = false;
+            r
+        } else { (0, false, false, None) };
+
+        if quit { self.persist_window_state(); }
+        if reload { Self::reload_browser(); }
+        if let Some(url) = navigate_to { Self::navigate_browser(&url); }
+        let unread = unread > 0;
+        if unread != self.tray_unread {
+            self.tray_unread = unread;
+            if let Some(tray) = &self.tray { tray.set_unread(unread); }
+        }
+        quit
+    }
+
     fn persist_window_state(&mut self) {
         let Some(w) = &self.window else { return };
         let size = w.inner_size();
@@ -315,42 +351,6 @@ impl ApplicationHandler for WhatRustApp {
         }
         let quit = self.handle_pending_actions();
         if quit { event_loop.exit(); }
-    }
-
-    fn handle_pending_actions(&mut self) -> bool {
-        if let Some(tray) = &self.tray {
-            match tray.poll_event() {
-                Some(TrayCommand::Show) => self.toggle_visible(),
-                Some(TrayCommand::Settings) => {
-                    self.apply_visibility(true);
-                    if let Some(url) = crate::paths::settings_ui_url() {
-                        Self::navigate_browser(&url);
-                    }
-                }
-                Some(TrayCommand::Reload) => Self::reload_browser(),
-                Some(TrayCommand::Quit) => {
-                    self.persist_window_state();
-                    if let Ok(mut s) = state().lock() { s.should_quit = true; }
-                }
-                None => {}
-            }
-        }
-
-        let (unread, reload, quit, navigate_to) = if let Ok(mut s) = state().lock() {
-            let r = (s.unread, s.reload, s.should_quit, s.navigate_to.take());
-            s.reload = false;
-            r
-        } else { (0, false, false, None) };
-
-        if quit { self.persist_window_state(); }
-        if reload { Self::reload_browser(); }
-        if let Some(url) = navigate_to { Self::navigate_browser(&url); }
-        let unread = unread > 0;
-        if unread != self.tray_unread {
-            self.tray_unread = unread;
-            if let Some(tray) = &self.tray { tray.set_unread(unread); }
-        }
-        quit
     }
 }
 
