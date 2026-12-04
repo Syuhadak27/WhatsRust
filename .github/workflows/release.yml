@@ -122,6 +122,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          VERSION=$(grep '^version' src-tauri/Cargo.toml | head -1 | cut -d'"' -f2)
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          echo "Packaging version: $VERSION"
+
           APP="dist/whatRust.app"
           MACOS="$APP/Contents/MacOS"
           FW="$APP/Contents/Frameworks"
@@ -135,7 +141,7 @@ jobs:
           cp -R "$CEF_PATH/Release/Chromium Embedded Framework.framework" "$FW/"
           cp src-tauri/icons/icon.icns "$RES/icon.icns"
 
-          cat > "$APP/Contents/Info.plist" <<'PLIST'
+          cat > "$APP/Contents/Info.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
@@ -146,8 +152,8 @@ jobs:
             <key>CFBundleIconFile</key><string>icon.icns</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-            <key>CFBundleShortVersionString</key><string>0.7.0</string>
-            <key>CFBundleVersion</key><string>0.7.0</string>
+            <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+            <key>CFBundleVersion</key><string>${VERSION}</string>
             <key>LSMinimumSystemVersion</key><string>13.0</string>
             <key>LSFileQuarantineEnabled</key><false/>
             <key>LSEnvironment</key><dict><key>MallocNanoZone</key><string>0</string></dict>
@@ -175,8 +181,8 @@ jobs:
             <key>CFBundleExecutable</key><string>${NAME}</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-            <key>CFBundleShortVersionString</key><string>0.7.0</string>
-            <key>CFBundleVersion</key><string>0.7.0</string>
+            <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+            <key>CFBundleVersion</key><string>${VERSION}</string>
             <key>LSMinimumSystemVersion</key><string>13.0</string>
             <key>LSUIElement</key><true/>
             <key>LSEnvironment</key><dict><key>MallocNanoZone</key><string>0</string></dict>
@@ -186,8 +192,15 @@ jobs:
 
           codesign --force --deep --sign - "$APP"
 
+          # Create DMG with drag-and-drop Applications shortcut
+          DMGROOT="dist/dmgroot"
+          rm -rf "$DMGROOT"
+          mkdir -p "$DMGROOT"
+          cp -R "$APP" "$DMGROOT/"
+          ln -s /Applications "$DMGROOT/Applications"
+
           mkdir -p dist
-          hdiutil create -volname "whatRust" -srcfolder "$APP" -ov -format UDZO "dist/${ARTIFACT}.dmg"
+          hdiutil create -volname "whatRust" -srcfolder "$DMGROOT" -ov -format UDZO "dist/${ARTIFACT}.dmg"
 
       - name: Upload DMG
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
