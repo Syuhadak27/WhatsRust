@@ -240,6 +240,15 @@ async function save() {
     const el = document.getElementById(f);
     if (el) s[f] = el.checked;
   }
+  // Apply notification sound setting to mute/unmute WhatsApp alert tones
+  try {
+    const nl = document.getElementById("notification_sound");
+    if (nl && typeof window.__whatrustSetNotificationSound === "function") {
+      window.__whatrustSetNotificationSound(nl.checked);
+    }
+  } catch (e) {
+    // Ignore errors if the function is not available
+  }
   const hk = window.HotkeyFmt.fromDisplay(document.getElementById("hotkey").value.trim());
   s.hotkey = hk || "CmdOrCtrl+Shift+W";
   s.blur_hotkey = window.HotkeyFmt.fromDisplay(document.getElementById("blur_hotkey").value.trim()) || "CmdOrCtrl+Shift+B";

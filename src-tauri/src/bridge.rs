@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 pub const MSG_NOTIFY: &str = "notify";
 pub const MSG_SET_UNREAD: &str = "set_unread";
 pub const MSG_OPEN_EXTERNAL: &str = "open_external";
+pub const MSG_SWIPREPLY: &str = "swipe_reply";
 
 #[derive(Debug, Deserialize)]
 pub struct BridgeMessage {
@@ -38,6 +39,13 @@ pub fn handle_message(msg: &BridgeMessage) -> BridgeReply {
             if msg.url.starts_with("http://") || msg.url.starts_with("https://") || msg.url.starts_with("mailto:") {
                 let _ = open::that(&msg.url);
             }
+            BridgeReply { ok: true, error: None }
+        }
+        MSG_SWIPREPLY => {
+            // Handle swipe-to-reply gesture
+            // The args contain { id: message_id, direction: "left"|"right" }
+            // For now, just acknowledge the gesture
+            // Actual reply implementation would need to focus the input or trigger WhatsApp's reply UI
             BridgeReply { ok: true, error: None }
         }
         _ => BridgeReply { ok: false, error: Some("unknown command".into()) },

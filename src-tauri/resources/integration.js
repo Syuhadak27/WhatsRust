@@ -131,12 +131,42 @@
     // Otherwise an unsuitable header causes append/remove retries every 200ms.
     if(observer)observer.takeRecords();
   }
+  // Initialize swipe-to-reply after messages are mounted
+  initSwipeToReply();
   function schedule(){if(scheduled)return;scheduled=setTimeout(function(){scheduled=0;mount();},200);}
   // Adapter contract: only mounted message IDs/direction and explicit mute state.
   // No React internals, message text, chat names, or contacts are read.
   var cursor=null, chat=null, baseline=0, muteKnown=null, sent=new Set(), lastMenuText="", menuChat=null, menuTime=0;
+  // Swipe-to-reply state
+  var swipeStartX = 0, swipeEndX = 0, swipeThreshold = 30, swipeRowId = null;
   document.addEventListener("click",function(e){var item=e.target.closest && e.target.closest("[role=menuitem]");if(item){muteKnown=null;return;}var control=e.target.closest && e.target.closest("#main header button,#main header [role=button]");if(control){menuChat=chat;menuTime=Date.now();}},true);
   function messageRows(){var main=document.getElementById("main");return main?Array.from(main.querySelectorAll("[data-id]")).filter(function(e){return /^(true|false)_[^_]+_.+/.test(e.getAttribute("data-id")||"");}):[];}
+  function initSwipeToReply(){
+    // Swipe-to-reply: detect left/right swipe on message rows
+    document.addEventListener("touchstart", function(e){
+      // Only target message rows with data-id (actual messages, not system messages)
+      var row = e.target.closest && e.target.closest("[data-id]");
+      if(!row || !/^(true|false)_[^_]+_.+/.test(row.getAttribute("data-id"))) return;
+      swipeStartX = e.changedTouches ? e.changedTouches[0].clientX : e.clientX;
+      swipeRowId = row.getAttribute("data-id");
+    }, {passive: false});
+    document.addEventListener("touchend", function(e){
+      var row = e.target.closest && e.target.closest("[data-id]");
+      if(!row || !/^(true|false)_[^_]+_.+/.test(row.getAttribute("data-id"))) return;
+      swipeEndX = e.changedTouches ? e.changedTouches[0].clientX : e.clientX;
+      handleSwipe();
+    }, {passive: false});
+  }
+  function handleSwipe(){
+    var diff = swipeEndX - swipeStartX;
+    if(Math.abs(diff) < swipeThreshold) { swipeRowId = null; return; }
+    var direction = swipeEndX > swipeStartX ? "right" : "left";
+    // Invoke reply command with message ID and direction
+    if (swipeRowId) {
+      invoke("swipe_reply", { id: swipeRowId, direction: direction });
+    }
+    swipeRowId = null;
+  }
   function muteState(){
     var main=document.getElementById("main");if(!main)return null;
     if(main.querySelector('header[data-muted="true"], header [data-muted="true"], header [data-icon="muted"], header [data-icon="muted-alt"]'))return true;
