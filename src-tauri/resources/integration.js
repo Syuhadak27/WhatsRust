@@ -143,19 +143,33 @@
   function messageRows(){var main=document.getElementById("main");return main?Array.from(main.querySelectorAll("[data-id]")).filter(function(e){return /^(true|false)_[^_]+_.+/.test(e.getAttribute("data-id")||"");}):[];}
   function initSwipeToReply(){
     // Swipe-to-reply: detect left/right swipe on message rows
-    document.addEventListener("touchstart", function(e){
+    var touchStartX = 0, touchEndX = 0;
+    document.addEventListener("pointerdown", function(e){
       // Only target message rows with data-id (actual messages, not system messages)
       var row = e.target.closest && e.target.closest("[data-id]");
       if(!row || !/^(true|false)_[^_]+_.+/.test(row.getAttribute("data-id"))) return;
-      swipeStartX = e.changedTouches ? e.changedTouches[0].clientX : e.clientX;
+      touchStartX = e.clientX;
       swipeRowId = row.getAttribute("data-id");
     }, {passive: false});
-    document.addEventListener("touchend", function(e){
+    document.addEventListener("pointerup", function(e){
       var row = e.target.closest && e.target.closest("[data-id]");
       if(!row || !/^(true|false)_[^_]+_.+/.test(row.getAttribute("data-id"))) return;
-      swipeEndX = e.changedTouches ? e.changedTouches[0].clientX : e.clientX;
+      touchEndX = e.clientX;
       handleSwipe();
     }, {passive: false});
+    document.addEventListener("pointercancel", function(e){
+      swipeRowId = null;
+    });
+  }
+  function handleSwipe(){
+    var diff = touchEndX - touchStartX;
+    if(Math.abs(diff) < 30) { swipeRowId = null; return; }
+    var direction = touchEndX > touchStartX ? "right" : "left";
+    // Invoke reply command with message ID and direction
+    if (swipeRowId) {
+      invoke("swipe_reply", { id: swipeRowId, direction: direction });
+    }
+    swipeRowId = null;
   }
   function handleSwipe(){
     var diff = swipeEndX - swipeStartX;
