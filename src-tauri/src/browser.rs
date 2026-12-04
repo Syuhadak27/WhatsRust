@@ -131,8 +131,8 @@ wrap_client! {
             let args = msg.argument_list();
             let Some(args) = args else { return 0 };
             let payload = CefString::from(&args.string(0)).to_string();
-            if let Ok(parsed) = serde_json::from_str::<crate::bridge::BridgeMessage>(&payload) {
-                let _ = crate::bridge::handle_message(&parsed);
+            if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&payload) {
+                let _ = crate::bridge::handle_message_value(&parsed);
             }
             1
         }
@@ -164,8 +164,8 @@ wrap_display_handler! {
             if let Some(msg) = message {
                 let s = msg.to_string();
                 if let Some(payload) = s.strip_prefix("__WR_CMD__:") {
-                    if let Ok(parsed) = serde_json::from_str::<crate::bridge::BridgeMessage>(payload) {
-                        let _ = crate::bridge::handle_message(&parsed);
+                    if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(payload) {
+                        let _ = crate::bridge::handle_message_value(&parsed);
                     }
                     return 1;
                 }
@@ -261,11 +261,56 @@ wrap_load_handler! {
         ) {
             let Some(frame) = frame else { return };
             if frame.is_main() == 0 { return; }
+
+            let url = frame.url().map(|u| u.to_string()).unwrap_or_default();
+            let is_settings = url.starts_with("file://") && url.contains("settings-ui");
+
+            if is_settings {
+                let settings = crate::config::Settings::load();
+                let settings_json = serde_json::to_string(&settings).unwrap_or_else(|_| "{}".to_string());
+                let app_version = env!("CARGO_PKG_VERSION");
+                let shim = format!(r#"(function(){{
+  window.__WR_CEF__ = true;
+  window.__WHATRUST_SINGLE__ = true;
+  window.__WR_SETTINGS__ = {settings_json};
+  function send(cmd, args) {{
+    try {{ console.log("__WR_CMD__:" + JSON.stringify(Object.assign({{cmd: cmd}}, args || {{}}))); }} catch(e) {{}}
+  }}
+  window.whatRust = window.whatRust || {{}};
+  window.whatRust.invoke = async function(cmd, args) {{
+    args = args || {{}};
+    if (cmd === 'get_settings') return JSON.parse(JSON.stringify(window.__WR_SETTINGS__));
+    if (cmd === 'set_settings') {{
+      window.__WR_SETTINGS__ = Object.assign({{}}, window.__WR_SETTINGS__, args.settings || {{}});
+      send('set_settings', {{settings: window.__WR_SETTINGS__}});
+      return null;
+    }}
+    if (cmd === 'open_app_panel') {{ send('open_app_panel', args); return null; }}
+    if (cmd === 'close_app_panel') {{ send('close_app_panel', args); return null; }}
+    if (cmd === 'list_accounts') return [];
+    if (cmd === 'get_lock_status') return {{enabled:false, biometric_available:false, biometric_enabled:false, lock_on_launch:false, lock_on_hide:false, idle_secs:0, biometric_label:'Biometrics'}};
+    if (cmd === 'notification_diagnostics') return {{version:'{app_version}', accounts:[], adapters:{{}}, native:{{}}, recent:[]}};
+    if (cmd === 'get_proxy_in_use') return '';
+    if (cmd === 'test_notification') {{ send('notify', {{title:'whatRust', body:'Test notification'}}); return 'Test sent'; }}
+    if (cmd === 'open_contributor') return null;
+    send(cmd, args);
+    return null;
+  }};
+  window.__TAURI__ = {{ core: {{ invoke: (c,a)=>window.whatRust.invoke(c,a) }}, event: {{ listen: async ()=>()=>{{}} }} }};
+  if (typeof load === 'function') {{ try {{ load(); }} catch(e) {{}} }}
+  if (typeof loadAccounts === 'function') {{ try {{ loadAccounts(); }} catch(e) {{}} }}
+  if (typeof loadLock === 'function') {{ try {{ loadLock(); }} catch(e) {{}} }}
+}})();"#);
+                frame.execute_java_script(Some(&CefString::from(shim.as_str())), None, 0);
+                return;
+            }
+
             if http_status_code == 0 { return; }
 
             let settings = crate::config::Settings::load();
             let shim = r#"(function(){
   if(window.__WR_CEF__) return; window.__WR_CEF__=true;
+  window.__WHATRUST_SINGLE__ = true;
   window.whatRust = window.whatRust || {};
   window.whatRust.invoke = function(cmd, args){
     args = args || {};

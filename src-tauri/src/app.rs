@@ -13,6 +13,8 @@ pub struct SharedState {
     pub visible: bool,
     pub should_quit: bool,
     pub reload: bool,
+    /// Pending URL to navigate the main browser to (e.g. settings page).
+    pub navigate_to: Option<String>,
     /// The main browser, handed to us by `LifeSpanHandler::on_after_created`.
     /// Kept here because CEF creates it asynchronously on macOS (see
     /// `create_browser`), so there is no return value to hold onto.
@@ -94,7 +96,8 @@ impl WhatRustApp {
                 for _ in 0..(if hidden { 1 } else { 3 }) {
                     do_message_loop_work();
                 }
-                if matches!(status, PumpStatus::Exit(_)) {
+                let quit = self.handle_pending_actions();
+                if quit || matches!(status, PumpStatus::Exit(_)) {
                     break;
                 }
             }
@@ -239,6 +242,15 @@ impl WhatRustApp {
         if let Some(b) = browser { b.reload(); }
     }
 
+    fn navigate_browser(url: &str) {
+        let browser = state().lock().ok().and_then(|s| s.browser.clone());
+        if let Some(b) = browser {
+            if let Some(frame) = b.main_frame() {
+                frame.load_url(Some(&CefString::from(url)));
+            }
+        }
+    }
+
     fn persist_window_state(&mut self) {
         let Some(w) = &self.window else { return };
         let size = w.inner_size();
@@ -301,33 +313,44 @@ impl ApplicationHandler for WhatRustApp {
             do_message_loop_work();
             self.apply_resize();
         }
+        let quit = self.handle_pending_actions();
+        if quit { event_loop.exit(); }
+    }
 
+    fn handle_pending_actions(&mut self) -> bool {
         if let Some(tray) = &self.tray {
             match tray.poll_event() {
                 Some(TrayCommand::Show) => self.toggle_visible(),
+                Some(TrayCommand::Settings) => {
+                    self.apply_visibility(true);
+                    if let Some(url) = crate::paths::settings_ui_url() {
+                        Self::navigate_browser(&url);
+                    }
+                }
                 Some(TrayCommand::Reload) => Self::reload_browser(),
                 Some(TrayCommand::Quit) => {
                     self.persist_window_state();
                     if let Ok(mut s) = state().lock() { s.should_quit = true; }
-                    event_loop.exit();
                 }
                 None => {}
             }
         }
 
-        let (unread, reload, quit) = if let Ok(mut s) = state().lock() {
-            let r = (s.unread, s.reload, s.should_quit);
+        let (unread, reload, quit, navigate_to) = if let Ok(mut s) = state().lock() {
+            let r = (s.unread, s.reload, s.should_quit, s.navigate_to.take());
             s.reload = false;
             r
-        } else { (0, false, false) };
+        } else { (0, false, false, None) };
 
-        if quit { self.persist_window_state(); event_loop.exit(); }
+        if quit { self.persist_window_state(); }
         if reload { Self::reload_browser(); }
+        if let Some(url) = navigate_to { Self::navigate_browser(&url); }
         let unread = unread > 0;
         if unread != self.tray_unread {
             self.tray_unread = unread;
             if let Some(tray) = &self.tray { tray.set_unread(unread); }
         }
+        quit
     }
 }
 

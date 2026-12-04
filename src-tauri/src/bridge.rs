@@ -26,26 +26,60 @@ pub struct BridgeReply {
 }
 
 pub fn handle_message(msg: &BridgeMessage) -> BridgeReply {
-    match msg.cmd.as_str() {
+    let raw = serde_json::to_value(msg).unwrap_or_default();
+    handle_message_value(&raw)
+}
+
+pub fn handle_message_value(msg: &serde_json::Value) -> BridgeReply {
+    let cmd = msg.get("cmd").and_then(|v| v.as_str()).unwrap_or("");
+    match cmd {
         MSG_NOTIFY => {
-            crate::notifications::show(&msg.title, &msg.body);
+            let title = msg.get("title").and_then(|v| v.as_str()).unwrap_or("");
+            let body = msg.get("body").and_then(|v| v.as_str()).unwrap_or("");
+            crate::notifications::show(title, body);
             BridgeReply { ok: true, error: None }
         }
         MSG_SET_UNREAD => {
-            if let Ok(mut st) = crate::app::state().lock() { st.unread = msg.count; }
+            let count = msg.get("count").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+            if let Ok(mut st) = crate::app::state().lock() { st.unread = count; }
             BridgeReply { ok: true, error: None }
         }
         MSG_OPEN_EXTERNAL => {
-            if msg.url.starts_with("http://") || msg.url.starts_with("https://") || msg.url.starts_with("mailto:") {
-                let _ = open::that(&msg.url);
+            let url = msg.get("url").and_then(|v| v.as_str()).unwrap_or("");
+            if url.starts_with("http://") || url.starts_with("https://") || url.starts_with("mailto:") {
+                let _ = open::that(url);
             }
             BridgeReply { ok: true, error: None }
         }
         MSG_SWIPREPLY => {
             // Handle swipe-to-reply gesture
             // The args contain { id: message_id, direction: "left"|"right" }
-            // For now, just acknowledge the gesture
-            // Actual reply implementation would need to focus the input or trigger WhatsApp's reply UI
+            BridgeReply { ok: true, error: None }
+        }
+        "open_app_panel" => {
+            if let Some(url) = crate::paths::settings_ui_url() {
+                if let Ok(mut st) = crate::app::state().lock() { st.navigate_to = Some(url); }
+            }
+            BridgeReply { ok: true, error: None }
+        }
+        "close_app_panel" => {
+            if let Ok(mut st) = crate::app::state().lock() {
+                st.navigate_to = Some("https://web.whatsapp.com".to_string());
+            }
+            BridgeReply { ok: true, error: None }
+        }
+        "set_settings" => {
+            if let Some(s) = msg.get("settings") {
+                if let Ok(settings) = serde_json::from_value::<crate::config::Settings>(s.clone()) {
+                    let _ = settings.save();
+                    return BridgeReply { ok: true, error: None };
+                }
+            }
+            BridgeReply { ok: false, error: Some("invalid settings".into()) }
+        }
+        "set_unread" => {
+            let count = msg.get("count").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+            if let Ok(mut st) = crate::app::state().lock() { st.unread = count; }
             BridgeReply { ok: true, error: None }
         }
         _ => BridgeReply { ok: false, error: Some("unknown command".into()) },

@@ -140,6 +140,7 @@ jobs:
           test -d "$CEF_PATH/Release/Chromium Embedded Framework.framework"
           cp -R "$CEF_PATH/Release/Chromium Embedded Framework.framework" "$FW/"
           cp src-tauri/icons/icon.icns "$RES/icon.icns"
+          cp -R settings-ui "$RES/settings-ui"
 
           cat > "$APP/Contents/Info.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
