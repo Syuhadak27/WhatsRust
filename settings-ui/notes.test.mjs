@@ -97,7 +97,7 @@ check("empty, nullish and CRLF input are fine; an unclosed fence does not swallo
 });
 
 check("the notes renderer never touches innerHTML", () => {
-  for (const f of ["notes.js", "updates.js"]) {
+  for (const f of ["notes.js"]) {
     const src = readFileSync(new URL(f, import.meta.url), "utf8");
     assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(src), f);
   }

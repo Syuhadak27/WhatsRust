@@ -1,4 +1,7 @@
-use tray_icon::{menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem}, TrayIcon, TrayIconBuilder, Icon};
+use tray_icon::{
+    menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem},
+    Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
+};
 
 pub struct Tray {
     pub tray: TrayIcon,
@@ -41,14 +44,26 @@ impl Tray {
         Ok(Self { tray, show_item, settings_item, reload_item, quit_item })
     }
 
-    pub fn set_unread(&self, unread: bool) {
-        if let Some((rgba, w, h)) = crate::icons::load_rgba(crate::icons::tray_icon(unread)) {
+    /// Push the unread count to the tray: swaps the badge icon and puts the
+    /// number in the tooltip (the icon alone is easy to miss).
+    pub fn set_unread(&self, count: u32) {
+        if let Some((rgba, w, h)) = crate::icons::load_rgba(crate::icons::tray_icon(count > 0)) {
             if let Ok(icon) = Icon::from_rgba(rgba, w, h) {
                 let _ = self.tray.set_icon(Some(icon));
                 let _ = self.tray.set_icon_as_template(cfg!(target_os = "macos"));
             }
         }
-        let _ = self.tray.set_tooltip(Some(if unread { "whatRust - unread messages" } else { "whatRust" }));
+        let tooltip = if count > 0 {
+            let shown = if count > 99 { "99+".to_owned() } else { count.to_string() };
+            format!("whatRust — {shown} unread")
+        } else {
+            "whatRust".to_owned()
+        };
+        let _ = self.tray.set_tooltip(Some(tooltip));
+    }
+
+    pub fn set_visible(&self, visible: bool) {
+        let _ = self.tray.set_visible(visible);
     }
 
     pub fn poll_event(&self) -> Option<TrayCommand> {
@@ -57,6 +72,13 @@ impl Tray {
             if event.id == self.settings_item.id() { return Some(TrayCommand::Settings); }
             if event.id == self.reload_item.id() { return Some(TrayCommand::Reload); }
             if event.id == self.quit_item.id() { return Some(TrayCommand::Quit); }
+        }
+        // Left-click on the tray icon itself toggles the window (right
+        // button opens the menu on most platforms and must not toggle).
+        if let Ok(event) = TrayIconEvent::receiver().try_recv() {
+            if event.button == MouseButton::Left && event.button_state == MouseButtonState::Up {
+                return Some(TrayCommand::Show);
+            }
         }
         None
     }

@@ -1,13 +1,14 @@
 #!/bin/sh
 # whatRust one-line installer — Linux & macOS.
 #
-#   curl -fsSL https://raw.githubusercontent.com/karem505/whatRust/master/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/Syuhadak27/WhatsRust/main/install.sh | sh
 #
 # Downloads the latest published GitHub release and installs it
-# (AppImage on Linux, .app into /Applications on macOS). No build toolchain needed.
+# (.app into /Applications on macOS; Linux builds are not published yet).
+# No build toolchain needed.
 set -eu
 
-REPO="karem505/whatRust"
+REPO="Syuhadak27/WhatsRust"
 APP="whatRust"
 API="https://api.github.com/repos/${REPO}/releases/latest"
 
@@ -44,7 +45,7 @@ case "$OS" in
       *)             PAT='_(amd64|x86_64)\.AppImage$' ;;
     esac
     URL=$(pick "$PAT")
-    [ -n "$URL" ] || { red "No ${ARCH} .AppImage asset in the latest release."; exit 1; }
+    [ -n "$URL" ] || { red "No Linux build is published in the latest release yet. whatRust currently ships a macOS DMG; see the README for building from source."; exit 1; }
     DEST="${HOME}/.local/bin"; mkdir -p "$DEST"
     OUT="${DEST}/${APP}.AppImage"
     grn "Downloading $(basename "$URL")…"
@@ -88,6 +89,21 @@ EOF
     trap 'exit 1' HUP INT TERM
     grn "Downloading $(basename "$URL")…"
     download "$URL" "$DMG"
+    # Verify against the release SHA256SUMS when the release publishes one.
+    SUMS_URL=$(pick 'SHA256SUMS$')
+    if [ -n "$SUMS_URL" ]; then
+      SUMS_FILE="${TMP}/SHA256SUMS"
+      if download "$SUMS_URL" "$SUMS_FILE" 2>/dev/null; then
+        EXPECTED=$(awk -v f="$(basename "$URL")" '$2 == f || $2 == "*" f { print $1 }' "$SUMS_FILE" | head -n1)
+        if [ -n "$EXPECTED" ]; then
+          ACTUAL=$(shasum -a 256 "$DMG" | awk '{ print $1 }')
+          [ "$ACTUAL" = "$EXPECTED" ] || { red "SHA-256 mismatch for $(basename "$URL") (expected $EXPECTED, got $ACTUAL). Aborting."; exit 1; }
+          grn "SHA-256 verified."
+        fi
+      else
+        red "Warning: could not download SHA256SUMS to verify the DMG against."
+      fi
+    fi
     hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$DMG" >/dev/null
     BUNDLE=$(find "$MNT" -maxdepth 1 -name '*.app' | head -n1)
     [ -n "$BUNDLE" ] || { red "No .app inside the dmg."; exit 1; }

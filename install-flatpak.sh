@@ -2,7 +2,7 @@
 set -eu
 
 APP_ID="io.github.karem505.whatRust"
-BASE_URL="https://github.com/karem505/whatRust/releases/latest/download"
+BASE_URL="https://github.com/Syuhadak27/WhatsRust/releases/latest/download"
 
 if ! command -v flatpak >/dev/null 2>&1; then
   printf '%s\n' "Flatpak is required. Install it from https://flatpak.org/setup/ and run this installer again." >&2
@@ -33,6 +33,14 @@ trap 'exit 1' HUP INT TERM
 
 flatpak remote-add --if-not-exists --user flathub \
   https://dl.flathub.org/repo/flathub.flatpakrepo
+# No .flatpak bundle is attached to releases yet (the Flatpak build is
+# manual/experimental — see flatpak/README.md). Fail with that message
+# instead of a bare curl 404.
+if ! curl -fsIL --retry 1 -o /dev/null "$BASE_URL/whatRust_${ARCH}.flatpak" 2>/dev/null; then
+  printf 'No whatRust_${ARCH}.flatpak bundle is published in the latest release yet.\n' >&2
+  printf 'Build it from this checkout instead — see flatpak/README.md.\n' >&2
+  exit 1
+fi
 curl -fL --retry 3 --progress-bar \
   "$BASE_URL/whatRust_${ARCH}.flatpak" -o "$TMP"
 if flatpak info --user "$APP_ID" >/dev/null 2>&1; then

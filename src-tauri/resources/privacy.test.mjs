@@ -22,7 +22,7 @@ function node(tag) {
 
 function harness({ stored = null, documentElement = true } = {}) {
   const listeners = {}, docListeners = {};
-  const store = new Map(stored ? [['whatrust.privacy', JSON.stringify(stored)]] : []);
+  const store = new Map(stored ? [['whatrust.privacy.v2', JSON.stringify(stored)]] : []);
   const html = node('html');
   const document = {
     documentElement: documentElement ? html : null,
@@ -60,4 +60,7 @@ test('init still runs when the script starts before <html> exists (WebView2)', (
   assert.equal(typeof docListeners.DOMContentLoaded, 'function');
   document.documentElement = html; document.body = node('body');
   assert.doesNotThrow(() => docListeners.DOMContentLoaded());
+  // The stored {on:true} config must actually have been loaded: the
+  // privacy blur is applied to <html> (not a vacuous no-throw check).
+  assert.equal(html.attrs['data-wr-privacy'], 'on');
 });

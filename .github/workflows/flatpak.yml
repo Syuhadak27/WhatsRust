@@ -1,9 +1,9 @@
 name: flatpak
 
+# Manual-only until the Flatpak build is exercised end to end: the CEF
+# archive in the manifest still needs its SHA-256 pinned (see
+# flatpak/README.md), so an automatic push build would fail on checksums.
 on:
-  push:
-    branches: [master]
-  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -20,7 +20,7 @@ jobs:
       - uses: flatpak/flatpak-github-actions/flatpak-builder@401fe28a8384095fc1531b9d320b292f0ee45adb # v6.7
         with:
           bundle: whatRust_x86_64.flatpak
-          manifest-path: io.github.karem505.whatRust.yml
+          manifest-path: flatpak/io.github.karem505.whatRust.yml
           branch: stable
           cache-key: whatrust-flatpak-${{ github.sha }}
           arch: x86_64

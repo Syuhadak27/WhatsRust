@@ -1,6 +1,11 @@
 (function () {
   "use strict";
   if (window.location.origin !== "https://web.whatsapp.com") return;
+  // Re-injection guard: CEF injects at load_start and again at load_end;
+  // a second run in the same realm would double-wrap Notification/Audio
+  // and duplicate every listener/observer.
+  if (window.__whatrustBridgeLoaded) return;
+  window.__whatrustBridgeLoaded = true;
   // Interface language, injected by Rust and re-set live on a language change.
   function L(pt, en) { return window.__WR_LANG === "en" ? en : pt; }
 
@@ -65,7 +70,10 @@
   function invoke(cmd, args) {
     var t = window.__TAURI__;
     if (t && t.core && typeof t.core.invoke === "function") {
-      return t.core.invoke(cmd, args).catch(function (e) {
+      return t.core.invoke(cmd, args).then(function (v) {
+        delete warnedCmds[cmd]; // recovered: warn again if it breaks later
+        return v;
+      }).catch(function (e) {
         if (warnedCmds[cmd]) return;
         warnedCmds[cmd] = true;
         try { console.warn("[whatRust] " + cmd + " was refused"); } catch (e2) {}
@@ -109,8 +117,18 @@
     if (e.defaultPrevented) return;
     var i = accountKeyIndex(e);
     if (i < 0) return;
+    // Only swallow the shortcut when switching is actually possible
+    // (the count is cached from switcher/integration_state replies);
+    // with a single account the keys reach WhatsApp untouched.
+    if ((window.__WR_ACCOUNT_COUNT__ || 0) > 1) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
     invoke("switcher_accounts").then(function (list) {
-      if (Array.isArray(list) && list.length > 1 && list[i]) invoke("switch_account", { id: list[i].id });
+      if (Array.isArray(list)) {
+        window.__WR_ACCOUNT_COUNT__ = list.length;
+        if (list.length > 1 && list[i]) invoke("switch_account", { id: list[i].id });
+      }
     });
   }, true);
   // A wheel notch, or a trackpad pinch (a burst of ctrl+wheel events), moves one
@@ -191,16 +209,25 @@
     document.body.appendChild(dialog);
   }
   // React can replace the header when navigating or reconnecting.
-  var switcherObserver = new MutationObserver(mountAccountSwitcher);
+  // In single-window/CEF mode mountAccountSwitcher always returns early,
+  // so do not even create the subtree observer that would otherwise run
+  // on every WhatsApp DOM mutation for the page's lifetime.
+  var switcherObserver = (window.__WHATRUST_WINDOWS__ || window.__WHATRUST_SINGLE__)
+    ? null
+    : new MutationObserver(mountAccountSwitcher);
   function watchAccountSwitcher() {
-    if (!document.body) return;
+    if (!switcherObserver || !document.body) return;
     switcherObserver.observe(document.body, { childList: true, subtree: true });
     mountAccountSwitcher();
   }
   if (document.body) watchAccountSwitcher();
   else document.addEventListener("DOMContentLoaded", watchAccountSwitcher, { once: true });
-  var switcherTimer = setInterval(mountAccountSwitcher, 500);
-  setTimeout(function () { clearInterval(switcherTimer); }, 30000);
+  var switcherTimer = switcherObserver ? setInterval(mountAccountSwitcher, 500) : 0;
+  if (switcherTimer) setTimeout(function () { clearInterval(switcherTimer); }, 30000);
+  window.addEventListener("pagehide", function () {
+    if (switcherObserver) switcherObserver.disconnect();
+    if (switcherTimer) clearInterval(switcherTimer);
+  });
 
   // Native OS toast with short-window de-duplication. WhatsApp can raise the same alert
   // more than once in a burst (a React re-render, or one message surfacing through two
@@ -269,10 +296,10 @@
       }, function () {});
     } catch (e) {}
   }
-  function nativeNotify(title, body, icon) {
+  function nativeNotify(title, body, icon, notifId) {
     if(window.__whatrustLocked)return false;
     var epoch=window.__whatrustNotificationEpoch||0;
-    function deliver(args){if(window.__WHATRUST_WINDOWS__)args.epoch=epoch;invoke("notify",args);}
+    function deliver(args){if(window.__WHATRUST_WINDOWS__)args.epoch=epoch;if(notifId!=null)args.notif_id=notifId;invoke("notify",args);}
     title = String(title || "WhatsApp");
     body = String(body || "");
     var now = Date.now();
@@ -434,9 +461,23 @@
         notePath("browser permission " + (permission === "granted" ? "granted" : "not granted; page fallback"));
       }).catch(function(){notePath("browser permission unavailable; page fallback");});
     }
+    var shimNotifs = [];
+    var notifSeq = 0;
     function ShimNotification(title, options) {
       var masked = privacyMask(title, options);
       title = masked.title; options = masked.options;
+      this._wrId = ++notifSeq;
+      this._listeners = {};
+      // While locked, never reach the native-notification paths below:
+      // the page must not leak message content onto the lock screen.
+      if (window.__whatrustLocked) {
+        this.title = title;
+        this.body = (options && options.body) || "";
+        this.onclick = null; this.onclose = null; this.onerror = null; this.onshow = null;
+        return;
+      }
+      shimNotifs.push(this);
+      if (shimNotifs.length > 50) shimNotifs.shift();
       if (window.__whatrustPreferNative && typeof OriginalNotification === "function" && OriginalNotification.permission === "granted") {
         try {
           notePath("native Notification()");
@@ -454,13 +495,34 @@
       this.onerror = null;
       this.onshow = null;
       notePath("page Notification()");
-      nativeNotify(title, options.body, options.icon);
+      nativeNotify(title, options.body, options.icon, this._wrId);
     }
     ShimNotification.prototype.close = function () {
+      var at = shimNotifs.indexOf(this);
+      if (at >= 0) shimNotifs.splice(at, 1);
       if (typeof this.onclose === "function") this.onclose();
     };
-    ShimNotification.prototype.addEventListener = function () {};
-    ShimNotification.prototype.removeEventListener = function () {};
+    ShimNotification.prototype.addEventListener = function (type, fn) {
+      if (typeof fn !== "function" || !type) return;
+      if (!this._listeners || typeof this._listeners !== "object") this._listeners = {};
+      (this._listeners[type] = this._listeners[type] || []).push(fn);
+    };
+    ShimNotification.prototype.removeEventListener = function (type, fn) {
+      if (!this._listeners || !this._listeners[type]) return;
+      this._listeners[type] = this._listeners[type].filter(function (f) { return f !== fn; });
+    };
+    // Entry point for a future Rust-side toast click: deliver a click to
+    // the matching page Notification (onclick + "click" listeners).
+    window.__wrNotificationClicked = function (id) {
+      var n = null;
+      for (var i = 0; i < shimNotifs.length; i++) if (shimNotifs[i]._wrId === id) { n = shimNotifs[i]; break; }
+      if (!n) return false;
+      var ev = { type: "click", target: n };
+      if (typeof n.onclick === "function") n.onclick(ev);
+      var list = (n._listeners && n._listeners.click) || [];
+      for (var j = 0; j < list.length; j++) { try { list[j](ev); } catch (e) {} }
+      return true;
+    };
     ShimNotification.permission = "granted";
     ShimNotification.requestPermission = function (cb) {
       if (typeof cb === "function") cb("granted");
@@ -562,7 +624,7 @@
   //     from static.whatsapp.net. A looped element — the incoming-call ringtone
   //     — is left alone.
   (function () {
-    var soundOn = window.__whatrustSound !== false;
+    var soundOn = window.__whatrustSound !== false && window.__WR_NOTIFICATION_SOUND__ !== false;
     // Every element the Audio constructor made, held weakly: voice notes go
     // through `new Audio` too, and a plain list would keep each one (and its
     // decoded media) alive for the whole session.
@@ -576,7 +638,10 @@
       return /^https:\/\/static\.whatsapp\.net\//i.test(src);
     }
     function remember(el) {
-      if (isAlertAudio(el) && alertAudios.indexOf(el) < 0) alertAudios.push(el);
+      if (isAlertAudio(el) && alertAudios.indexOf(el) < 0) {
+        alertAudios.push(el);
+        if (alertAudios.length > 32) alertAudios.shift();
+      }
     }
     function silence(el) {
       if (soundOn || !isAlertAudio(el) || el.muted) return;
@@ -629,22 +694,29 @@
   function report() {
     if (document.title === lastTitle) return;
     lastTitle = document.title;
-    invoke("set_unread", { title: document.title, settled: Date.now() - pageStart > SETTLE_MS });
+    var m = /^\s*\((\d+)/.exec(document.title || "");
+    invoke("set_unread", { title: document.title, count: m ? parseInt(m[1], 10) : 0, settled: Date.now() - pageStart > SETTLE_MS });
   }
+  var titleObserver = null, titleTimer = 0;
   function start() {
     try {
       var el = document.querySelector("title");
       if (el) {
-        new MutationObserver(report).observe(el, {
+        titleObserver = new MutationObserver(report);
+        titleObserver.observe(el, {
           childList: true,
           characterData: true,
           subtree: true,
         });
       }
-      setInterval(report, 2000); // fallback if <title> node is swapped
+      titleTimer = setInterval(report, 2000); // fallback if <title> node is swapped
       report();
     } catch (e) {}
   }
+  window.addEventListener("pagehide", function () {
+    if (titleObserver) titleObserver.disconnect();
+    if (titleTimer) clearInterval(titleTimer);
+  });
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", start);
   } else {
@@ -818,10 +890,15 @@
     // Compute a stanza's decoded length without decoding it. This keeps commit's
     // acknowledgement synchronous and cheap while still detecting a missing chunk.
     drop.b64DecodedSize = function (b64) {
-      var n = String(b64 || "").length;
+      var s = String(b64 || "");
+      var n = s.length;
       if (!n) return 0;
-      var pad = b64.slice(-2) === "==" ? 2 : (b64.slice(-1) === "=" ? 1 : 0);
-      return Math.floor(n / 4) * 3 - pad;
+      var pad = s.slice(-2) === "==" ? 2 : (s.slice(-1) === "=" ? 1 : 0);
+      if (pad) return Math.floor(n / 4) * 3 - pad;
+      // Unpadded base64: a final partial group of 2 chars is 1 byte,
+      // of 3 chars is 2 bytes (a lone trailing char is invalid).
+      var rem = n % 4;
+      return Math.floor(n / 4) * 3 + (rem === 2 ? 1 : rem === 3 ? 2 : 0);
     };
     // Pump queued base64 stanzas -> Uint8Array parts, a few at a time, yielding to
     // the main thread between stanzas so the page (and WhatsApp's own JS) keeps
@@ -933,6 +1010,9 @@
         'button[title="Attach"]',
         '[aria-label="Attach"]',
         '[title="Attach"]',
+        '[aria-label="Anexar"]',
+        '[title="Anexar"]',
+        '[aria-label*="Anexar"]',
       ]);
       if (!b) return false;
       (b.closest('button,[role="button"],div[role="button"]') || b).click();
@@ -941,8 +1021,8 @@
     // The attach menu's "Photos & videos" / "Document" entry, most specific selector first.
     drop.menuItemSelectors = function (kind) {
       return kind === "media"
-        ? ['[data-testid="attach-image"]', '[data-icon="media-multiple"]', '[aria-label*="Photos"]', '[aria-label*="hoto"]']
-        : ['[data-testid="attach-document"]', '[data-icon="document"]', '[aria-label*="Document"]', '[aria-label*="ocument"]'];
+        ? ['[data-testid="attach-image"]', '[data-icon="media-multiple"]', '[aria-label*="Photos"]', '[aria-label*="hoto"]', '[aria-label*="Fotos"]', '[aria-label*="foto"]']
+        : ['[data-testid="attach-document"]', '[data-icon="document"]', '[aria-label*="Document"]', '[aria-label*="ocument"]', '[aria-label*="Documento"]'];
     };
     // Every element on the page that matches a menu-item selector.
     drop.menuItemMatches = function (kind) {
@@ -966,8 +1046,11 @@
     drop.clickElement = function (e) {
       (e.closest('li,button,[role="button"],div[role="button"]') || e).click();
     };
-    drop.clickMenuItem = function (kind) {
-      var e = drop.qs(drop.menuItemSelectors(kind));
+    drop.clickMenuItem = function (kind, stale) {
+      // Prefer a match that appeared after the menu opened; elements that
+      // were already on the page (e.g. a "Profile photo" button matching
+      // the loose aria-label selectors) are never the menu entry.
+      var e = drop.findMenuItem(kind, stale || []);
       if (!e) return false;
       drop.clickElement(e);
       return true;
@@ -1025,7 +1108,7 @@
         // The entry rendered: click it. Nothing rendered within 1 s: the menu may be a
         // version whose entry was already on the page, so try the plain lookup once.
         if (hit) drop.clickElement(hit.item);
-        else drop.clickMenuItem(kind);
+        else drop.clickMenuItem(kind, stale);
         return drop.poll(find, 1000).then(function (input) {
           if (input) return injectInto(input, "mounted by the menu entry");
           drop.log(kind + " input NOT found after opening attach menu");
@@ -1041,7 +1124,6 @@
         document.querySelector('[data-testid="media-caption-input-container"]') ||
         document.querySelector('[data-testid="media-editor"]') ||
         document.querySelector('[data-animate-modal-body="true"]') ||
-        document.querySelector('span[data-icon="send"]') ||
         document.querySelector('span[data-icon="media-cancel"]')
       );
     };
@@ -1108,7 +1190,9 @@
           if (!open) return;
           // Hold the queue until this composer closes (sent/cancelled), so the
           // next drop doesn't fight it for the attach flow. Bounded wait.
-          return drop.waitFor(function () { return !drop.composerOpen(); }, 120000);
+          return drop.waitFor(function () { return !drop.composerOpen(); }, 30000).then(function (closed) {
+            if (!closed) drop.log("composer still open after 30s; proceeding with the next queued drop");
+          });
         });
       });
     };
@@ -1268,5 +1352,19 @@
     window.addEventListener("paste", function (e) {
       if (drop.pasteNeedsNativeRead(e && e.clipboardData)) drop.pasteFromClipboard();
     }, true);
+    // OS file drops are streamed in by Rust (winit -> __whatrustDropFeed);
+    // keep the page's native drop handling from attaching the same files
+    // a second time.
+    if (window.__WR_RUST_DROP__) {
+      window.addEventListener("dragover", function (e) {
+        if (e.dataTransfer && e.dataTransfer.types && Array.prototype.indexOf.call(e.dataTransfer.types, "Files") >= 0) e.preventDefault();
+      }, true);
+      window.addEventListener("drop", function (e) {
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }, true);
+    }
   } catch (e) {}
 })();

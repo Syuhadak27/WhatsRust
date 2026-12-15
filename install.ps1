@@ -1,11 +1,12 @@
 # whatRust one-line installer — Windows.
 #
-#   irm https://raw.githubusercontent.com/karem505/whatRust/master/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/Syuhadak27/WhatsRust/main/install.ps1 | iex
 #
 # Downloads the latest published GitHub release installer (NSIS .exe, falling back
-# to the .msi) and runs it.
+# to the .msi) and runs it. No Windows build is published yet; when one
+# appears in a release this script installs it.
 $ErrorActionPreference = 'Stop'
-$repo = 'karem505/whatRust'
+$repo = 'Syuhadak27/WhatsRust'
 $app  = 'whatRust'
 
 Write-Host "Installing $app (latest)..." -ForegroundColor Green
@@ -24,7 +25,7 @@ $arch = if ($env:PROCESSOR_ARCHITEW6432 -eq 'ARM64' -or $env:PROCESSOR_ARCHITECT
 $asset = $rel.assets | Where-Object { $_.name -match "_$arch-setup\.exe$" } | Select-Object -First 1
 if (-not $asset) { $asset = $rel.assets | Where-Object { $_.name -match '_x64-setup\.exe$' } | Select-Object -First 1 }
 if (-not $asset) { $asset = $rel.assets | Where-Object { $_.name -match '\.msi$' } | Select-Object -First 1 }
-if (-not $asset) { throw "No .exe/.msi installer in the latest release (the build may still be running)." }
+if (-not $asset) { throw "No Windows installer (.exe/.msi) in the latest release yet — whatRust currently ships a macOS DMG only. See the README for building from source." }
 
 $out = Join-Path $env:TEMP $asset.name
 Write-Host "Downloading $($asset.name)..."

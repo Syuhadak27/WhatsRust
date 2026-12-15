@@ -183,7 +183,7 @@ async function load() {
   document.getElementById("hotkey").value = window.HotkeyFmt.toDisplay(s.hotkey || "CmdOrCtrl+Shift+W");
   document.getElementById("blur_hotkey").value = window.HotkeyFmt.toDisplay(s.blur_hotkey || "CmdOrCtrl+Shift+B");
   selectNearestZoom(Number.isFinite(s.zoom) ? s.zoom : ZOOM_DEFAULT);
-  const lang = LANGS.includes(s.language) ? s.language : "en";
+  const lang = LANGS.includes(s.language) ? s.language : "pt-BR";
   document.getElementById("language").value = lang;
   if (I18n.lang() !== lang) I18n.setLang(lang);
   menuBarIconChecked = document.getElementById("menu_bar_icon").checked;
@@ -240,15 +240,9 @@ async function save() {
     const el = document.getElementById(f);
     if (el) s[f] = el.checked;
   }
-  // Apply notification sound setting to mute/unmute WhatsApp alert tones
-  try {
-    const nl = document.getElementById("notification_sound");
-    if (nl && typeof window.__whatrustSetNotificationSound === "function") {
-      window.__whatrustSetNotificationSound(nl.checked);
-    }
-  } catch (e) {
-    // Ignore errors if the function is not available
-  }
+  // The notification-sound toggle is applied by the Rust injection
+  // (__WR_NOTIFICATION_SOUND__) the next time WhatsApp loads; this
+  // settings page has no WhatsApp audio elements to mute live.
   const hk = window.HotkeyFmt.fromDisplay(document.getElementById("hotkey").value.trim());
   s.hotkey = hk || "CmdOrCtrl+Shift+W";
   s.blur_hotkey = window.HotkeyFmt.fromDisplay(document.getElementById("blur_hotkey").value.trim()) || "CmdOrCtrl+Shift+B";
@@ -271,8 +265,8 @@ async function save() {
   try {
     const warn = await invoke("set_settings", { settings: s });
     const saved = await invoke("get_settings");
-    proxySaved = { proxy_mode: saved.proxy_mode, proxy_host: saved.proxy_host, proxy_port: saved.proxy_port };
-    document.getElementById("proxy_host").value = saved.proxy_host;
+    proxySaved = { proxy_mode: saved.proxy_mode || "off", proxy_host: saved.proxy_host || "", proxy_port: saved.proxy_port || 0 };
+    document.getElementById("proxy_host").value = saved.proxy_host || "";
     syncProxyRestart();
     if (warn) {
       note.textContent = t("Salvo com observação: {0}", [warn]);
@@ -458,10 +452,9 @@ window.addEventListener("DOMContentLoaded", () => {
   loadLock();
   wireLock();
   document.getElementById("save").addEventListener("click", save);
-  // The update switches apply at once, like zoom and language.
-  for (const id of ["auto_update_check", "auto_update_install"]) {
-    document.getElementById(id).addEventListener("change", save);
-  }
+  // (The auto-update switches were removed with the updater feature;
+  // registering listeners for elements that no longer exist threw and
+  // silently killed every handler registered below.)
   document.getElementById("proxy_mode").addEventListener("change", syncProxyRows);
   document.getElementById("proxy_restart_btn").addEventListener("click", async () => {
     try {

@@ -4,7 +4,6 @@ pub const TRAY_UNREAD: &[u8] = include_bytes!("../icons/tray-unread.png");
 pub const TRAY_NORMAL_MAC: &[u8] = include_bytes!("../icons/tray-macos-template.png");
 #[cfg(target_os = "macos")]
 pub const TRAY_UNREAD_MAC: &[u8] = include_bytes!("../icons/tray-macos-template-unread.png");
-pub const APP_ICON: &[u8] = include_bytes!("../icons/icon.png");
 
 pub fn tray_icon(unread: bool) -> &'static [u8] {
     #[cfg(target_os = "macos")]

@@ -31,7 +31,7 @@
         <div id="accounts-list" class="boxed-list"></div>
         <div class="add-row">
           <input type="text" id="new_account_name" placeholder="Nome da nova conta" aria-label="Nome da nova conta" />
-          <button id="add_account">Adicionar</button>
+          <button type="button" id="add_account">Adicionar</button>
         </div>
         <p id="macos-note" class="macos-note" hidden>Múltiplas contas exigem macOS 14 ou superior.</p>
         <p id="accounts-note" class="group-note" role="status" aria-live="polite"></p>
@@ -80,7 +80,7 @@
           <label class="row">
             <span class="row-text"><span class="row-title">Tamanho da interface</span>
               <span class="row-subtitle">Ajusta o tamanho do WhatsApp sem alterar as outras contas.</span></span>
-            <select id="zoom">
+            <select id="zoom" aria-label="Tamanho da interface">
               <option value="0.75">Muito pequeno</option>
               <option value="0.85">Pequeno</option>
               <option value="1">Padrão</option>
@@ -100,7 +100,7 @@
           <label class="row linux-only" id="title_bar_row" hidden>
             <span class="row-text"><span class="row-title">Barra de título</span>
               <span class="row-subtitle" id="title_bar_subtitle">Gerenciadores de janelas lado a lado, como o Hyprland, não usam barra de título.</span></span>
-            <select id="title_bar">
+            <select id="title_bar" aria-label="Barra de título">
               <option value="auto">Automático</option>
               <option value="show">Mostrar</option>
               <option value="hide">Ocultar</option>
@@ -109,7 +109,7 @@
           <label class="row linux-only" id="rendering_row" hidden>
             <span class="row-text"><span class="row-title">Renderização</span>
               <span class="row-subtitle" id="rendering_subtitle">Use o modo compatível se a janela ficar em branco em placas de vídeo antigas. Vale ao reiniciar o whatRust.</span></span>
-            <select id="rendering">
+            <select id="rendering" aria-label="Renderização">
               <option value="auto">Automático</option>
               <option value="software">Compatível (sem GPU)</option>
             </select>
@@ -117,7 +117,7 @@
           <label class="row">
             <span class="row-text"><span class="row-title">Idioma</span>
               <span class="row-subtitle">Idioma da interface do whatRust.</span></span>
-            <select id="language">
+            <select id="language" aria-label="Idioma">
               <option value="pt-BR">Português (Brasil)</option>
               <option value="en">English</option>
             </select>
@@ -142,7 +142,7 @@
           <label class="row">
             <span class="row-text"><span class="row-title">Suspender contas sem uso</span>
               <span class="row-subtitle">Libera memória de contas em segundo plano. Uma conta suspensa não recebe avisos até ser aberta de novo.</span></span>
-            <select id="sleep_idle_hours">
+            <select id="sleep_idle_hours" aria-label="Suspender contas sem uso">
               <option value="0">Nunca</option>
               <option value="1">Após 1 hora</option>
               <option value="4">Após 4 horas</option>
@@ -167,7 +167,7 @@
           <label class="row">
             <span class="row-text"><span class="row-title">Proxy</span>
               <span class="row-subtitle">Encaminha todo o tráfego das contas do WhatsApp por um proxy.</span></span>
-            <select id="proxy_mode">
+            <select id="proxy_mode" aria-label="Proxy">
               <option value="off">Desativado</option>
               <option value="socks5">SOCKS5</option>
               <option value="http">HTTP</option>
@@ -197,7 +197,7 @@
           <div class="row">
             <span class="row-text"><span class="row-title">Atalho</span></span>
             <div class="hotkey-row">
-              <input type="text" id="hotkey" placeholder="Cmd/Ctrl+Shift+W" aria-label="Atalho" />
+              <input type="text" id="hotkey" placeholder="Cmd/Ctrl+Shift+W" aria-label="Atalho para mostrar ou ocultar" />
               <button type="button" id="record_hotkey" class="secondary">Gravar</button>
             </div>
           </div>
@@ -209,7 +209,7 @@
           <div class="row">
             <span class="row-text"><span class="row-title">Atalho</span></span>
             <div class="hotkey-row">
-              <input type="text" id="blur_hotkey" placeholder="Cmd/Ctrl+Shift+B" aria-label="Atalho" />
+              <input type="text" id="blur_hotkey" placeholder="Cmd/Ctrl+Shift+B" aria-label="Atalho para desfocar" />
               <button type="button" id="record_blur_hotkey" class="secondary">Gravar</button>
             </div>
           </div>
@@ -233,7 +233,7 @@
             </label>
           </div>
           <div class="group-actions">
-            <button id="enable_lock">Ativar bloqueio</button>
+            <button type="button" id="enable_lock">Ativar bloqueio</button>
           </div>
         </div>
 
@@ -258,9 +258,9 @@
             </label>
           </div>
           <div class="group-actions">
-            <button id="lock_now">Bloquear agora</button>
-            <button id="change_pw" class="secondary">Alterar senha…</button>
-            <button id="disable_lock" class="secondary">Desativar…</button>
+            <button type="button" id="lock_now">Bloquear agora</button>
+            <button type="button" id="change_pw" class="secondary">Alterar senha…</button>
+            <button type="button" id="disable_lock" class="secondary">Desativar…</button>
           </div>
         </div>
 
@@ -274,7 +274,7 @@
       </section>
       <section class="group" id="sec-atualizacoes">
         <h2 class="group-title">Sobre o whatRust</h2>
-        <p class="group-note">Versão <strong id="app-version">0.7.7</strong></p>
+        <p class="group-note">Versão <strong id="app-version">0.7.8</strong></p>
         <p class="group-note">Atualizações automáticas foram removidas nesta versão. Baixe novas versões pela página de releases do GitHub.</p>
         <h3>Contribuidores</h3>
         <p class="group-note">Obrigado a todas as pessoas que contribuíram com código para o whatRust.</p>
@@ -284,7 +284,7 @@
 
     <footer class="footer">
       <span id="note" class="note" role="status" aria-live="polite"></span>
-      <button id="save">Salvar</button>
+      <button type="button" id="save">Salvar</button>
     </footer>
 
     <script>
@@ -319,7 +319,7 @@
           if (cmd === 'close_app_panel') { send('close_app_panel', args); return null; }
           if (cmd === 'list_accounts') return [];
           if (cmd === 'get_lock_status') return {enabled:false, biometric_available:false, biometric_enabled:false, lock_on_launch:false, lock_on_hide:false, idle_secs:0, biometric_label:'Biometrics'};
-          if (cmd === 'notification_diagnostics') return {version:'0.7.7', accounts:[], adapters:{}, native:{}, recent:[]};
+          if (cmd === 'notification_diagnostics') return {version:'0.7.8', accounts:[], adapters:{}, native:{}, recent:[]};
           if (cmd === 'test_notification') { send('notify', {title:'whatRust', body:'Test notification'}); return 'Test sent'; }
           if (cmd === 'open_contributor') { send('open_external', {url: 'https://github.com/' + (args.login||'')}); return null; }
           send(cmd, args);
@@ -337,6 +337,5 @@
     <script src="hotkey.js"></script>
     <script src="main.js"></script>
     <script src="panel.js"></script>
-    <script src="notes.js"></script>
   </body>
 </html>

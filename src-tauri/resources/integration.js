@@ -2,6 +2,8 @@
   "use strict";
   function L(pt, en) { return window.__WR_LANG === "en" ? en : pt; }
   if (!(window.__WHATRUST_WINDOWS__ || window.__WHATRUST_SINGLE__) || location.origin !== "https://web.whatsapp.com") return;
+  if (window.__whatrustIntegrationLoaded) return;
+  window.__whatrustIntegrationLoaded = true;
   var state = { accounts: [], current_id: "", native_notifications: false };
   var misses = 0, host, root, menu, gear, accountButton, accountName, accountBadge, status, lastReport = "", observer, scheduled, resizeObserver, resizeTarget, themeObserver;
   function call(cmd, args) { var t=window.__TAURI__;if(!t||!t.core)return Promise.resolve(null);return t.core.invoke(cmd, args).catch(function () { return null; }); }
@@ -13,7 +15,8 @@
     if(!accountButton)return;
     var focusKey=root.activeElement && root.activeElement.dataset.item;
     var keepFocus=menu.open && !!focusKey;
-    var own=state.accounts.find(function(a){return a.id===state.current_id;});
+    var accounts=Array.isArray(state.accounts)?state.accounts:[];
+    var own=accounts.find(function(a){return a.id===state.current_id;});
     accountName.textContent=own ? own.name : L("Contas","Accounts");
     accountBadge.textContent=own && own.unread ? String(own.unread>99?"99+":own.unread) : "";
     accountBadge.hidden=!accountBadge.textContent;
@@ -22,7 +25,7 @@
     gear.setAttribute("aria-label",L("Configurações do whatRust","whatRust settings"));gear.title=L("Configurações do whatRust","whatRust settings");menu.setAttribute("aria-label",L("Contas do whatRust","whatRust accounts"));
     menu.replaceChildren();
     var title=document.createElement("h2");title.textContent=L("Suas contas","Your accounts");menu.appendChild(title);
-    state.accounts.forEach(function(a){var b=button(a.name+(a.unread?" · "+a.unread+L(" conversas não lidas"," unread chats"):""),function(){menu.close();call("switch_account",{id:a.id});});b.setAttribute("aria-current",String(a.id===state.current_id));b.dataset.item=a.id;menu.appendChild(b);});
+    accounts.forEach(function(a){var b=button(a.name+(a.unread?" · "+a.unread+L(" conversas não lidas"," unread chats"):""),function(){menu.close();call("switch_account",{id:a.id});});b.setAttribute("aria-current",String(a.id===state.current_id));b.dataset.item=a.id;menu.appendChild(b);});
     var manage=button(L("Gerenciar contas e configurações","Manage accounts and settings"),openPanel);manage.dataset.item="manage";menu.appendChild(manage);
     var close=button(L("Fechar","Close"),function(){menu.close();});close.dataset.item="close";menu.appendChild(close);
     status=document.createElement("p");status.setAttribute("role","status");status.textContent=own?L("Conta atual: ","Current account: ")+own.name:L("Escolha uma conta","Choose an account");menu.appendChild(status);
@@ -30,7 +33,7 @@
     if(keepFocus){var restore=Array.from(menu.querySelectorAll("button")).find(function(b){return b.dataset.item===focusKey;})||menu.querySelector("button");if(restore)restore.focus();}
   }
   window.__wrRelang=function(){if(accountButton)draw();};
-  window.__whatrustState=function(next){if(!next)return;state=next;window.__whatrustPreferNative=!!next.native_notifications;window.__whatrustNotificationEpoch=next.notification_epoch||0;window.__whatrustLocked=!!next.notifications_locked;draw();};
+  window.__whatrustState=function(next){if(!next||typeof next!=="object")return;if(!Array.isArray(next.accounts))next.accounts=[];window.__WR_ACCOUNT_COUNT__=next.accounts.length;state=next;window.__whatrustPreferNative=!!next.native_notifications;window.__whatrustNotificationEpoch=next.notification_epoch||0;window.__whatrustLocked=!!next.notifications_locked;draw();};
   function create(){
     host=document.createElement("span");host.id="__whatrust_controls";host.setAttribute("data-whatrust","controls");
     host.style.cssText="display:inline-flex;align-items:center;flex:0 0 auto;min-width:84px;max-width:200px;margin-inline-start:8px;align-self:center";
@@ -71,7 +74,7 @@
     if(rgb&&rgb.length>=3)return .2126*+rgb[0]+.7152*+rgb[1]+.0722*+rgb[2]>140?"dark":"light";
     return matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";
   }
-  function report(mounted,detector){var theme=resolvedTheme();if(root){root.host.style.colorScheme=theme;}var loaded=!!document.getElementById("pane-side");var value=mounted+":"+detector+":"+loaded+":"+theme;if(value===lastReport)return;lastReport=value;if(mounted&&host){var h=host.closest("header").getBoundingClientRect(),r=host.getBoundingClientRect();call("dlog",{msg:"controls: safe horizontal header="+Math.round(h.width)+"x"+Math.round(h.height)+" controls="+Math.round(r.width)+"x"+Math.round(r.height)});}var t=window.__TAURI__;if(!t||!t.core){lastReport="";return;}t.core.invoke("report_integration",{mounted:mounted,detector:detector,loaded:loaded,theme:theme}).catch(function(){lastReport="";});}
+  function report(mounted,detector){var theme=resolvedTheme();if(root){root.host.style.colorScheme=theme;}var loaded=!!document.getElementById("pane-side");var value=mounted+":"+detector+":"+loaded+":"+theme;if(value===lastReport)return;lastReport=value;var hdr=host&&host.closest("header");if(mounted&&host&&hdr){var h=hdr.getBoundingClientRect(),r=host.getBoundingClientRect();call("dlog",{msg:"controls: safe horizontal header="+Math.round(h.width)+"x"+Math.round(h.height)+" controls="+Math.round(r.width)+"x"+Math.round(r.height)});}var t=window.__TAURI__;if(!t||!t.core){lastReport="";return;}t.core.invoke("report_integration",{mounted:mounted,detector:detector,loaded:loaded,theme:theme}).catch(function(){lastReport="";});}
   function horizontal(e){
     var r=e.getBoundingClientRect(),style=getComputedStyle(e);
     return r.width>=260 && r.height>=36 && r.height<=100 && r.width>r.height*2 && style.visibility!=="hidden" && style.display!=="none";
@@ -138,48 +141,60 @@
   // No React internals, message text, chat names, or contacts are read.
   var cursor=null, chat=null, baseline=0, muteKnown=null, sent=new Set(), lastMenuText="", menuChat=null, menuTime=0;
   // Swipe-to-reply state
-  var swipeStartX = 0, swipeEndX = 0, swipeThreshold = 30, swipeRowId = null;
-  document.addEventListener("click",function(e){var item=e.target.closest && e.target.closest("[role=menuitem]");if(item){muteKnown=null;return;}var control=e.target.closest && e.target.closest("#main header button,#main header [role=button]");if(control){menuChat=chat;menuTime=Date.now();}},true);
+  var swipeStartX = 0, swipeEndX = 0, swipeThreshold = 30, swipeRowId = null, swipeRowEl = null;
+  function onDocClick(e){var item=e.target.closest && e.target.closest("[role=menuitem]");if(item){muteKnown=null;return;}var control=e.target.closest && e.target.closest("#main header button,#main header [role=button]");if(control){menuChat=chat;menuTime=Date.now();}}
+  document.addEventListener("click",onDocClick,true);
   function messageRows(){var main=document.getElementById("main");return main?Array.from(main.querySelectorAll("[data-id]")).filter(function(e){return /^(true|false)_[^_]+_.+/.test(e.getAttribute("data-id")||"");}):[];}
   function initSwipeToReply(){
-    // Swipe-to-reply: detect left/right swipe on message rows
-    var touchStartX = 0, touchEndX = 0;
-    document.addEventListener("pointerdown", function(e){
-      // Only target message rows with data-id (actual messages, not system messages)
-      var row = e.target.closest && e.target.closest("[data-id]");
-      if(!row || !/^(true|false)_[^_]+_.+/.test(row.getAttribute("data-id"))) return;
-      touchStartX = e.clientX;
-      swipeRowId = row.getAttribute("data-id");
-    }, {passive: false});
-    document.addEventListener("pointerup", function(e){
-      var row = e.target.closest && e.target.closest("[data-id]");
-      if(!row || !/^(true|false)_[^_]+_.+/.test(row.getAttribute("data-id"))) return;
-      touchEndX = e.clientX;
-      handleSwipe();
-    }, {passive: false});
-    document.addEventListener("pointercancel", function(e){
-      swipeRowId = null;
-    });
+    document.addEventListener("pointerdown", onSwipeDown);
+    document.addEventListener("pointerup", onSwipeUp);
+    document.addEventListener("pointercancel", onSwipeCancel);
   }
-  function handleSwipe(){
-    var diff = touchEndX - touchStartX;
-    if(Math.abs(diff) < 30) { swipeRowId = null; return; }
-    var direction = touchEndX > touchStartX ? "right" : "left";
-    // Invoke reply command with message ID and direction
-    if (swipeRowId) {
-      invoke("swipe_reply", { id: swipeRowId, direction: direction });
-    }
-    swipeRowId = null;
+  function onSwipeDown(e){
+    if(e.button!==undefined && e.button!==0) return;
+    var row=e.target.closest && e.target.closest("[data-id]");
+    if(!row || !/^(true|false)_[^_]+_.+/.test(row.getAttribute("data-id")||"")) return;
+    swipeStartX=e.clientX; swipeEndX=e.clientX; swipeRowId=row.getAttribute("data-id"); swipeRowEl=row;
   }
-  function handleSwipe(){
-    var diff = swipeEndX - swipeStartX;
-    if(Math.abs(diff) < swipeThreshold) { swipeRowId = null; return; }
-    var direction = swipeEndX > swipeStartX ? "right" : "left";
-    // Invoke reply command with message ID and direction
-    if (swipeRowId) {
-      invoke("swipe_reply", { id: swipeRowId, direction: direction });
+  function onSwipeUp(e){
+    if(!swipeRowId) return;
+    swipeEndX=e.clientX;
+    handleSwipe(e);
+  }
+  function onSwipeCancel(){ swipeRowId=null; swipeRowEl=null; }
+  function handleSwipe(e){
+    var diff=swipeEndX-swipeStartX;
+    var rowId=swipeRowId, rowEl=swipeRowEl;
+    swipeRowId=null; swipeRowEl=null;
+    if(Math.abs(diff)<swipeThreshold || !rowId) return;
+    if(e && typeof e.preventDefault==="function") e.preventDefault();
+    var direction=diff>0?"right":"left";
+    call("swipe_reply",{id:rowId,direction:direction});
+    trySwipeReply(rowEl,rowId);
+  }
+  // Open WhatsApp's message menu for the swiped row (its dropdown
+  // chevron when present, otherwise a synthesized contextmenu) and
+  // click Reply/Responder. The Rust swipe_reply call above is only a
+  // diagnostic signal; the reply itself happens here in the page.
+  function trySwipeReply(row,id){
+    var el=(row && row.isConnected!==false)?row:document.querySelector('[data-id="'+String(id).replace(/["\\]/g,"")+'"]');
+    if(!el) return;
+    var chev=el.querySelector('button[data-icon="chevron-down"],button[data-icon="msg-dropdown"],[data-testid="msg-dropdown"]');
+    if(chev){
+      (chev.closest('button,[role="button"]')||chev).click();
+    }else{
+      var target=el.querySelector('[data-testid="msg-container"]')||el;
+      var r=target.getBoundingClientRect?target.getBoundingClientRect():{left:0,top:0,width:0,height:0};
+      target.dispatchEvent(new MouseEvent("contextmenu",{bubbles:true,cancelable:true,clientX:r.left+(r.width||0)/2,clientY:r.top+(r.height||0)/2}));
     }
-    swipeRowId = null;
+    var tries=0;
+    var timer=setInterval(function(){
+      tries++;
+      var items=Array.from(document.querySelectorAll('[role="menuitem"],[role="menu"] [role="button"]'));
+      var item=items.find(function(i){return i.getClientRects().length && /^(reply|responder)$/i.test((i.textContent||"").trim());});
+      if(item){ clearInterval(timer); item.click(); return; }
+      if(tries>=15) clearInterval(timer);
+    },60);
   }
   function muteState(){
     var main=document.getElementById("main");if(!main)return null;
@@ -195,15 +210,17 @@
   }
   async function send(row,muted){
     var id=row.getAttribute("data-id");if(sent.has(id))return;sent.add(id);if(sent.size>1024)sent.delete(sent.values().next().value);
-    if(!crypto.subtle)return;
-    var bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(id));
-    var key=Array.from(new Uint8Array(bytes)).map(function(b){return b.toString(16).padStart(2,"0");}).join("");
-    await call("report_message_signal",{signal:{id:key,active:true,muted:muted}});
+    try{
+      if(!crypto.subtle) throw new Error("no subtle crypto");
+      var bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(id));
+      var key=Array.from(new Uint8Array(bytes)).map(function(b){return b.toString(16).padStart(2,"0");}).join("");
+      await call("report_message_signal",{signal:{id:key,active:true,muted:muted}});
+    }catch(e){ sent.delete(id); }
   }
   function scanMessages(){
     var rows=messageRows();if(!rows.length){cursor=null;chat=null;return;}
     var end=rows[rows.length-1].getAttribute("data-id"), current=end.split("_")[1];
-    if(current!==chat){chat=current;cursor=end;baseline=Date.now();muteKnown=null;lastMenuText="";rows.forEach(function(r){sent.add(r.getAttribute("data-id"));});return;}
+    if(current!==chat){chat=current;cursor=end;baseline=Date.now();muteKnown=null;lastMenuText="";rows.forEach(function(r){sent.add(r.getAttribute("data-id"));});while(sent.size>1024)sent.delete(sent.values().next().value);return;}
     var muted=muteState();
     if(end===cursor)return;
     var index=rows.findIndex(function(r){return r.getAttribute("data-id")===cursor;});
@@ -212,8 +229,26 @@
     if(index<0 || Date.now()-baseline<2500)return;
     rows.slice(index+1).filter(function(r){return r.getAttribute("data-id").startsWith("false_");}).forEach(function(r){send(r,muted);});
   }
+  var integrationTimer=0, started=false;
+  function onPageHide(){
+    started=false;
+    if(integrationTimer)clearInterval(integrationTimer);integrationTimer=0;
+    if(scheduled){clearTimeout(scheduled);scheduled=0;}
+    if(observer)observer.disconnect();
+    if(resizeObserver)resizeObserver.disconnect();
+    if(themeObserver)themeObserver.disconnect();
+    window.removeEventListener("resize",mount);
+    document.removeEventListener("click",onDocClick,true);
+    document.removeEventListener("pointerdown",onSwipeDown);
+    document.removeEventListener("pointerup",onSwipeUp);
+    document.removeEventListener("pointercancel",onSwipeCancel);
+  }
+  function onPageShow(){ if(!started) start(); }
   function start(){
-    if(!document.body)return;
+    if(started||!document.body)return;
+    started=true;
+    document.addEventListener("click",onDocClick,true);
+    initSwipeToReply();
     observer=new MutationObserver(function(records){if(records.some(function(r){return !host || !host.contains(r.target);}))schedule();});
     observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:["data-id","data-muted"]});
     if(window.ResizeObserver)resizeObserver=new ResizeObserver(schedule);
@@ -221,9 +256,10 @@
     themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:["class","style","data-theme"]});
     themeObserver.observe(document.body,{attributes:true,attributeFilter:["class","style","data-theme"]});
     window.addEventListener("resize",mount);
+    window.addEventListener("pagehide",onPageHide);
+    window.addEventListener("pageshow",onPageShow);
     mount();call("integration_state").then(window.__whatrustState);
-    setInterval(function(){call("integration_state").then(window.__whatrustState);mount();},10000);
-    window.addEventListener("pagehide",function(){observer.disconnect();if(resizeObserver)resizeObserver.disconnect();themeObserver.disconnect();window.removeEventListener("resize",mount);});
+    integrationTimer=setInterval(function(){call("integration_state").then(window.__whatrustState);mount();},10000);
   }
   if(document.body)start();else document.addEventListener("DOMContentLoaded",start,{once:true});
 })();

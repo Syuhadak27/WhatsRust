@@ -245,7 +245,22 @@
         if (!p) return;
         parked.delete(el);
         asrc.set.call(el, p.src);
-        if (p.time > 0) { try { el.currentTime = p.time; } catch (e) {} }
+        if (p.time > 0) {
+          // Seeking before metadata loads throws (or is dropped) on
+          // some engines, losing the saved position: seek now when
+          // metadata is ready, otherwise once it arrives.
+          if (el.readyState >= 1) {
+            try { el.currentTime = p.time; } catch (e) {}
+          } else if (typeof el.addEventListener === "function") {
+            var onMeta = function () {
+              el.removeEventListener("loadedmetadata", onMeta);
+              try { el.currentTime = p.time; } catch (e) {}
+            };
+            el.addEventListener("loadedmetadata", onMeta);
+          } else {
+            try { el.currentTime = p.time; } catch (e) {}
+          }
+        }
       };
       AP.pause = function () {
         var r = nativePause.apply(this, arguments);

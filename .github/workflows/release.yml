@@ -83,8 +83,11 @@ jobs:
               shutil.copyfileobj(r,f)
           with tarfile.open(arc,'r:*') as t:
               for m in t.getmembers():
-                  m.name='/'.join(m.name.split('/')[1:])
-                  if not m.name: continue
+                  parts=m.name.split('/')[1:]
+                  if not parts or all(not x for x in parts): continue
+                  if any(x in ('..','') for x in parts):
+                      raise SystemExit(f'unsafe path in CEF archive: {m.name}')
+                  m.name='/'.join(parts)
                   t.extract(m,dst)
           with open(os.path.join(dst,"archive.json"),"w") as f:
               import json, os
@@ -203,11 +206,21 @@ jobs:
           mkdir -p dist
           hdiutil create -volname "whatRust" -srcfolder "$DMGROOT" -ov -format UDZO "dist/${ARTIFACT}.dmg"
 
+      - name: Checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          shasum -a 256 *.dmg > SHA256SUMS
+          cat SHA256SUMS
+
       - name: Upload DMG
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ env.ARTIFACT }}
-          path: dist/*.dmg
+          path: |
+            dist/*.dmg
+            dist/SHA256SUMS
           if-no-files-found: error
 
   release:

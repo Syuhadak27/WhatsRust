@@ -27,11 +27,9 @@ jobs:
       - uses: swatinem/rust-cache@f0deed1e0edfc6a9be95417288c0e1099b1eeec3 # v2.7.7
         with:
           workspaces: src-tauri -> target
-      - name: Linux deps
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential curl wget file libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libasound2-dev libnss3-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev
+      - name: Frontend tests
+        shell: bash
+        run: node --test settings-ui/*.test.mjs src-tauri/resources/*.test.mjs
       - name: Ensure ninja + cmake (cef-dll-sys builds libcef_dll_wrapper with Ninja)
         run: |
           command -v ninja >/dev/null || brew install ninja
@@ -57,8 +55,11 @@ jobs:
           with tarfile.open(arc,'r:*') as t:
               members=t.getmembers()
               for m in members:
-                  m.name='/'.join(m.name.split('/')[1:])
-                  if not m.name: continue
+                  parts=m.name.split('/')[1:]
+                  if not parts or all(not x for x in parts): continue
+                  if any(x in ('..','') for x in parts):
+                      raise SystemExit(f'unsafe path in CEF archive: {m.name}')
+                  m.name='/'.join(parts)
                   t.extract(m,dst)
           with open(os.path.join(dst,"archive.json"),"w") as f:
               import json, os

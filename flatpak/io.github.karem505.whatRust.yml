@@ -1,0 +1,61 @@
+# Flatpak manifest for whatRust (Rust + Chromium Embedded Framework).
+#
+# STATUS: experimental. The CI workflow is manual-dispatch only until this
+# build is exercised end to end. Before publishing anywhere, pin the CEF
+# archive SHA-256 below (download the tarball, `sha256sum` it, and fill in
+# `sha256:`) — flatpak-builder currently downloads it unpinned here.
+app-id: io.github.karem505.whatRust
+runtime: org.gnome.Platform
+runtime-version: '48'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: whatrust
+rename-desktop-file: io.github.karem505.whatRust.desktop
+finish-args:
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --device=dri
+  - --share=network
+  - --socket=pulseaudio
+  - --talk-name=org.freedesktop.Notifications
+  - --filesystem=xdg-download
+modules:
+  - name: whatrust
+    buildsystem: simple
+    build-options:
+      # The SDK provides gcc/g++/make/cmake/ninja (cef-dll-sys builds the
+      # CEF wrapper with them); cargo comes from the rust-stable extension.
+      append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        CARGO_HOME: /run/build/whatrust/cargo-home
+    build-commands:
+      - |
+        set -e
+        export CEF_PATH="$(ls -d "$PWD"/cef_binary_*_linux64_minimal | head -n1)"
+        printf '{"type":"minimal","name":"%s","sha1":"0"}' "$(basename "$CEF_PATH")" > "$CEF_PATH/archive.json"
+        mkdir -p src-tauri/.cargo
+        cat > src-tauri/.cargo/config.toml <<'EOF'
+        [source.crates-io]
+        replace-with = "vendored-sources"
+        [source.vendored-sources]
+        directory = "/run/build/whatrust/vendor"
+        EOF
+        cargo build --release --offline --manifest-path src-tauri/Cargo.toml
+        cp -r "$CEF_PATH/Release/." /app/bin/
+        cp -r "$PWD/settings-ui" /app/bin/settings-ui
+        install -Dm755 src-tauri/target/release/whatrust /app/bin/whatrust
+        install -Dm644 flatpak/io.github.karem505.whatRust.desktop /app/share/applications/io.github.karem505.whatRust.desktop
+        install -Dm644 flatpak/io.github.karem505.whatRust.svg /app/share/icons/hicolor/scalable/apps/io.github.karem505.whatRust.svg
+        install -Dm644 flatpak/io.github.karem505.whatRust.metainfo.xml /app/share/metainfo/io.github.karem505.whatRust.metainfo.xml
+    sources:
+      - type: dir
+        path: ..
+      # flatpak-builder consumes this file to materialize the vendored
+      # crates tree (see generated `vendor/` during the build).
+      - type: file
+        path: cargo-sources.json
+      - type: archive
+        url: https://cef-builds.spotifycdn.com/cef_binary_151.3.24+g2384915+chromium-151.0.7922.174_linux64_minimal.tar.bz2
+        # TODO: pin sha256 before publishing (see header note).

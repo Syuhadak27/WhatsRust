@@ -83,10 +83,15 @@
       input.value = opts.value || "";
       if (opts.password) input.autocomplete = "off";
       if (opts.placeholder) input.placeholder = opts.placeholder;
+      var lbl = opts.title || opts.placeholder;
+      if (lbl) input.setAttribute("aria-label", lbl);
+      input.setAttribute("aria-describedby", "dlg-error");
       box.appendChild(input);
     }
 
     var error = el("p", "dlg-error");
+    error.id = "dlg-error";
+    error.setAttribute("role", "alert");
     error.hidden = true;
     box.appendChild(error);
 

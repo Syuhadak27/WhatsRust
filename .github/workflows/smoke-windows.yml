@@ -1,10 +1,16 @@
 name: smoke-windows
+
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
 
 jobs:
   smoke:
     runs-on: windows-latest
     steps:
-      - name: Placeholder
-        run: echo "Smoke test disabled for CEF refactor; use release artifacts for manual verification."
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Frontend tests (Windows smoke)
+        shell: bash
+        run: node --test settings-ui/*.test.mjs src-tauri/resources/*.test.mjs

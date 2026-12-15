@@ -28,7 +28,9 @@
     if (mods.ctrl) parts.push("CmdOrCtrl");
     if (mods.alt) parts.push("Alt");
     if (mods.shift) parts.push("Shift");
-    if (mods.meta) parts.push("Super");
+    // CmdOrCtrl already covers Meta on macOS / Ctrl elsewhere; adding
+    // Super on top of it produces an accelerator backends reject.
+    if (mods.meta && !mods.ctrl) parts.push("Super");
     parts.push(key);
     return parts.join("+");
   }

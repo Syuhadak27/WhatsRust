@@ -63,7 +63,9 @@
   }
   function apply() {
     var root = document.documentElement;
-    if (!styleEl) { styleEl = document.createElement("style"); styleEl.id = STYLE_ID; (document.head || root).appendChild(styleEl); }
+    // Re-append if WhatsApp removed the node from <head> (setting
+    // textContent on a detached element would silently lose the blur).
+    if (!styleEl || styleEl.isConnected === false) { styleEl = document.createElement("style"); styleEl.id = STYLE_ID; (document.head || root).appendChild(styleEl); }
     styleEl.textContent = css();
     root.setAttribute("data-wr-privacy", cfg.on ? "on" : "off");
     armIdle(); save();
@@ -161,11 +163,38 @@
       var hideText = cfg.g.chat.on || cfg.g.preview.on;
       // The sender's name and photo identify the chat as much as the text.
       if (hideText || cfg.g.names.on) title = "WhatsApp";
-      if (hideText) o.body = L("Nova mensagem", "New message");
+      // A group notification body is "Name: message text" — hiding only
+      // the name would still leak the text, so mask the body too.
+      if (hideText || cfg.g.names.on) o.body = L("Nova mensagem", "New message");
       if (hideText || cfg.g.names.on || cfg.g.avatars.on) { delete o.icon; delete o.image; }
       return { title: title, options: o };
     }
   };
+  // Settings -> Shortcuts: the blur toggle accelerator (in-window).
+  window.addEventListener("keydown", function (e) {
+    if (window.__WR_BLUR_HOTKEY_ENABLED__ !== true) return;
+    var accel = String(window.__WR_BLUR_HOTKEY__ || "CmdOrCtrl+Shift+B");
+    var isMac = /Mac|iPhone|iPad/.test(navigator.platform || "");
+    var want = { ctrl: false, alt: false, shift: false, meta: false }, keyTok = "";
+    accel.split("+").forEach(function (raw) {
+      var t = raw.trim();
+      if (t === "CmdOrCtrl") { if (isMac) want.meta = true; else want.ctrl = true; }
+      else if (t === "Ctrl" || t === "Control") want.ctrl = true;
+      else if (t === "Alt") want.alt = true;
+      else if (t === "Shift") want.shift = true;
+      else if (t === "Super" || t === "Cmd" || t === "Meta" || t === "Command") want.meta = true;
+      else if (t) keyTok = t;
+    });
+    if (!keyTok) return;
+    var expected = /^[a-z]$/i.test(keyTok)
+      ? "Key" + keyTok.toUpperCase()
+      : (/^[0-9]$/.test(keyTok) ? "Digit" + keyTok : keyTok);
+    if (e.code !== expected) return;
+    if (!!e.ctrlKey !== want.ctrl || !!e.altKey !== want.alt || !!e.shiftKey !== want.shift || !!e.metaKey !== want.meta) return;
+    e.preventDefault();
+    e.stopPropagation();
+    window.__whatrustPrivacy.toggle();
+  }, true);
   window.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && panel && !panel.hidden) { panel.hidden = true; return; }
     if (!(e.metaKey || e.ctrlKey) || !e.shiftKey || e.altKey) return;

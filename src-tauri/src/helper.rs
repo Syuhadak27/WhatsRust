@@ -17,8 +17,18 @@ fn main() {
     let _loader = {
         // `true` = helper bundle: framework is three levels up from
         // `.../Helper.app/Contents/MacOS/<helper>`.
-        let loader = library_loader::LibraryLoader::new(&std::env::current_exe().unwrap(), true);
-        assert!(loader.load(), "failed to load Chromium Embedded Framework");
+        let exe = match std::env::current_exe() {
+            Ok(p) => p,
+            Err(e) => {
+                eprintln!("whatRust helper: cannot locate the executable: {e}");
+                std::process::exit(1);
+            }
+        };
+        let loader = library_loader::LibraryLoader::new(&exe, true);
+        if !loader.load() {
+            eprintln!("whatRust helper: failed to load the Chromium Embedded Framework");
+            std::process::exit(1);
+        }
         loader
     };
 
@@ -26,9 +36,13 @@ fn main() {
     let _ = api_hash(sys::CEF_API_VERSION_LAST, 0);
 
     // A non-browser process never calls `initialize`.
-    execute_process(
+    let ret = execute_process(
         Some(args.as_main_args()),
         None::<&mut App>,
         std::ptr::null_mut(),
     );
+    if ret < 0 {
+        eprintln!("whatRust helper: CEF execute_process failed (ret={ret})");
+        std::process::exit(1);
+    }
 }
