@@ -61,8 +61,8 @@
   </screenshots>
 
   <releases>
-    <release type="stable" version="0.7.10" date="2026-12-16">
-      <url type="details">https://github.com/Syuhadak27/WhatsRust/releases/tag/v0.7.10</url>
+    <release type="stable" version="0.7.11" date="2026-12-16">
+      <url type="details">https://github.com/Syuhadak27/WhatsRust/releases/tag/v0.7.11</url>
       <description>
         <p>CEF bridge rewrite: settings, accounts, downloads, drag-and-drop and clipboard paste now really work; app-lock password protection is enforced; the settings page no longer crashes on open; unread badge, zoom shortcuts and swipe-to-reply function; CEF sandbox enabled by default and bridge commands restricted to WhatsApp and the app's own pages.</p>
       </description>

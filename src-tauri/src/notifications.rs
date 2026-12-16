@@ -48,7 +48,12 @@ pub fn show_with_icon(title: &str, body: &str, icon_path: Option<PathBuf>, force
         .appname("whatRust");
     #[cfg(not(target_os = "macos"))]
     {
-        match icon_path.as_ref() {
+        // Every toast carries the badge notification icon (icon-2 design);
+        // a per-message sender picture no longer replaces it. Falls back
+        // to the sender icon, then the theme name, if the bundled icon
+        // cannot be written to disk.
+        let effective = crate::icons::notification_icon_path().or(icon_path);
+        match effective.as_ref() {
             Some(p) => {
                 n.icon(p.to_string_lossy().as_ref());
             }
@@ -58,7 +63,7 @@ pub fn show_with_icon(title: &str, body: &str, icon_path: Option<PathBuf>, force
         }
     }
     #[cfg(target_os = "macos")]
-    let _ = &icon_path;
+    let _ = &icon_path; // macOS toasts use the app bundle icon (new icon.icns)
     match n.show() {
         Ok(_) => crate::app::record_notification_history("activated", None),
         Err(e) => {
