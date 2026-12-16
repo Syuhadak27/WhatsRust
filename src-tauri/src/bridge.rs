@@ -5,6 +5,8 @@
 //! so commands that need a result actually get one — and failures are
 //! visible instead of being swallowed as fake successes.
 
+use cef::{ImplBrowser as _, ImplBrowserHost as _};
+
 use crate::config::{AccountsFile, LockConfig, Settings, WindowState};
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};

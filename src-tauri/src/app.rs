@@ -652,7 +652,7 @@ impl WhatRustApp {
         // winit 0.30 has no Minimized window event; poll the window
         // state so `visible` (the tray toggle source of truth) stays
         // in sync with OS-level minimize/restore.
-        let minimized = self.window.as_ref().map(|w| w.is_minimized()).unwrap_or(false);
+        let minimized = self.window.as_ref().and_then(|w| w.is_minimized()).unwrap_or(false);
         if minimized != self.was_minimized {
             self.was_minimized = minimized;
             if let Ok(mut s) = state().lock() { s.visible = !minimized; }
