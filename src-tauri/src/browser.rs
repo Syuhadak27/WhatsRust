@@ -230,8 +230,8 @@ wrap_client! {
             Some(DownloadHandlerImpl::new(self.state.clone()))
         }
 
-        fn render_process_handler(&self) -> Option<RenderProcessHandler> {
-            Some(RenderProcessHandlerImpl::new(self.state.clone()))
+        fn request_handler(&self) -> Option<RequestHandler> {
+            Some(RequestHandlerImpl::new(self.state.clone()))
         }
 
         fn on_process_message_received(
@@ -419,7 +419,6 @@ wrap_download_handler! {
             _browser: Option<&mut Browser>,
             download_item: Option<&mut DownloadItem>,
             suggested_name: Option<&CefString>,
-            _suggested_path: Option<&CefString>,
             callback: Option<&mut BeforeDownloadCallback>,
         ) -> i32 {
             let raw_name = suggested_name.map(|s| s.to_string()).unwrap_or_default();
@@ -452,7 +451,7 @@ wrap_download_handler! {
                     n += 1;
                 }
             }
-            let id = download_item.as_ref().map(|i| i.get_id()).unwrap_or(-1);
+            let id = download_item.as_ref().map(|i| i.id() as i32).unwrap_or(-1);
             if let Ok(mut s) = self.state.lock() {
                 s.downloads.insert(id, dest.clone());
             }
@@ -475,10 +474,10 @@ wrap_download_handler! {
             if !complete && !canceled {
                 return;
             }
-            let id = item.get_id();
-            let full_path = item.get_full_path().to_string();
+            let id = item.id() as i32;
+            let full_path = CefString::from(&item.full_path()).to_string();
             let name = if full_path.is_empty() {
-                item.get_suggested_file_name().to_string()
+                CefString::from(&item.suggested_file_name()).to_string()
             } else {
                 std::path::Path::new(&full_path)
                     .file_name()
@@ -500,20 +499,22 @@ wrap_download_handler! {
     }
 }
 
-wrap_render_process_handler! {
-    struct RenderProcessHandlerImpl {
+wrap_request_handler! {
+    struct RequestHandlerImpl {
         state: Arc<Mutex<SharedState>>,
     }
 
-    impl RenderProcessHandler {
+    impl RequestHandler {
         fn on_render_process_terminated(
             &self,
             browser: Option<&mut Browser>,
             _status: TerminationStatus,
-            _error_message: Option<&CefString>,
+            _error_code: ::std::os::raw::c_int,
+            _error_string: Option<&CefString>,
         ) {
             // A crashed renderer used to leave a permanently black
             // window. Reload the page in the same browser instead.
+            let _ = &self.state;
             crate::app::diagnostics_log("render process terminated; reloading the page");
             if let Some(b) = browser {
                 b.reload();
@@ -646,7 +647,9 @@ wrap_load_handler! {
             // Apply the saved zoom to the freshly loaded page.
             let zoom = crate::app::current_settings().zoom;
             if let Some(b) = browser {
-                b.set_zoom_level(factor_to_level(zoom));
+                if let Some(h) = b.host() {
+                    h.set_zoom_level(factor_to_level(zoom));
+                }
             }
         }
     }

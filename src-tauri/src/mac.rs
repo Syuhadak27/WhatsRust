@@ -8,7 +8,8 @@ use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
 /// Show the Dock icon with a regular activation policy, or hide it
 /// (accessory policy: menu-bar/tray icon only, no Dock icon).
 pub fn apply_dock_visibility(show_dock: bool) {
-    let app = NSApplication::sharedApplication();
+    let Some(mtm) = objc2::MainThreadMarker::new() else { return };
+    let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(if show_dock {
         NSApplicationActivationPolicy::Regular
     } else {

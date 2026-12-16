@@ -66,7 +66,7 @@
     "Atualizações": "Updates",
     "Sobre o whatRust": "About whatRust",
     "Versão": "Version",
-    "0.7.8": "0.7.8",
+    "0.7.9": "0.7.9",
     "Atualizações automáticas foram removidas nesta versão. Baixe novas versões pela página de releases do GitHub.": "Automatic updates were removed in this version. Download new versions from the GitHub releases page.",
     "Contribuidores": "Contributors",
     "Obrigado a todas as pessoas que contribuíram com código para o whatRust.": "Thanks to everyone who has contributed code to whatRust.",

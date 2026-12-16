@@ -60,7 +60,7 @@ pub fn show_with_icon(title: &str, body: &str, icon_path: Option<PathBuf>, force
     #[cfg(target_os = "macos")]
     let _ = &icon_path;
     match n.show() {
-        Ok(()) => crate::app::record_notification_history("activated", None),
+        Ok(_) => crate::app::record_notification_history("activated", None),
         Err(e) => {
             eprintln!("whatRust: notification failed: {e}");
             crate::app::record_notification_history("failed", Some("send_failed"));

@@ -279,6 +279,7 @@ pub struct WhatRustApp {
     modifiers: ModifiersState,
     applied_settings_version: u64,
     last_ipc_poll: Instant,
+    was_minimized: bool,
     last_persist_at: Instant,
     persist_dirty: bool,
     last_idle_check: Instant,
@@ -300,6 +301,7 @@ impl WhatRustApp {
             // first pump (tray visibility, dock policy, decorations).
             applied_settings_version: u64::MAX,
             last_ipc_poll: now,
+            was_minimized: false,
             last_persist_at: now,
             persist_dirty: false,
             last_idle_check: now,
@@ -442,7 +444,8 @@ impl WhatRustApp {
                 None
             }
         };
-        let url = CefString::from(start_url_str.unwrap_or_else(|| "https://web.whatsapp.com".to_owned()));
+        let start_url_string = start_url_str.unwrap_or_else(|| "https://web.whatsapp.com".to_owned());
+        let url = CefString::from(start_url_string.as_str());
 
         // On macOS the synchronous creation API spins a nested `NSRunLoop`
         // while waiting for `OnAfterCreated`. `resumed()` is dispatched from
@@ -646,6 +649,14 @@ impl WhatRustApp {
             return;
         }
         self.last_idle_check = Instant::now();
+        // winit 0.30 has no Minimized window event; poll the window
+        // state so `visible` (the tray toggle source of truth) stays
+        // in sync with OS-level minimize/restore.
+        let minimized = self.window.as_ref().map(|w| w.is_minimized()).unwrap_or(false);
+        if minimized != self.was_minimized {
+            self.was_minimized = minimized;
+            if let Ok(mut s) = state().lock() { s.visible = !minimized; }
+        }
         let lock_cfg = LockConfig::load();
         if !lock_cfg.enabled() || lock_cfg.idle_secs == 0 {
             return;
@@ -886,11 +897,6 @@ impl ApplicationHandler for WhatRustApp {
             WindowEvent::Moved(_) => {
                 self.persist_dirty = true;
             }
-            WindowEvent::Minimized(minimized) => {
-                // Keep the tracked visibility in sync with OS-level
-                // minimize/restore, or the tray toggle inverts itself.
-                if let Ok(mut s) = state().lock() { s.visible = !minimized; }
-            }
             WindowEvent::Focused(focused) => {
                 if focused {
                     if let Ok(mut s) = state().lock() { s.visible = true; }
@@ -915,10 +921,10 @@ impl ApplicationHandler for WhatRustApp {
                     }
                 }
             }
-            WindowEvent::DragDropped { paths, .. } => {
+            WindowEvent::DroppedFile(path) => {
                 self.touch_activity();
                 if let Ok(mut s) = state().lock() {
-                    s.pending_drops.extend(paths);
+                    s.pending_drops.push(path);
                     s.drop_deadline = Some(Instant::now() + Duration::from_millis(250));
                 }
             }

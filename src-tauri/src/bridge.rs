@@ -50,9 +50,10 @@ fn factor_to_level(factor: f64) -> f64 {
 }
 
 fn apply_zoom(factor: f64) {
-    let browser = crate::app::state().lock().ok().and_then(|s| s.browser.clone());
-    if let Some(b) = browser {
-        b.set_zoom_level(factor_to_level(factor));
+    // set_zoom_level lives on the BrowserHost, not the Browser.
+    let host = crate::app::state().lock().ok().and_then(|s| s.browser.clone()).and_then(|b| b.host());
+    if let Some(h) = host {
+        h.set_zoom_level(factor_to_level(factor));
     }
 }
 
@@ -575,16 +576,15 @@ fn handle_lock_command(cmd: &str, msg: &Value) -> Option<Value> {
         }
         "unlock_password" => {
             let now = Instant::now();
-            {
-                let s = crate::app::state();
-                if let Ok(st) = s.lock() {
-                    if let Some(until) = st.lockout_until {
-                        if until > now {
-                            let secs = until.duration_since(now).as_secs_f64().ceil() as u64;
-                            return Some(err(format!("throttled:{secs}")));
-                        }
-                    }
-                }
+            let throttled_msg: Option<String> = {
+                let shared = crate::app::state();
+                let until = shared.lock().map(|st| st.lockout_until).unwrap_or(None);
+                until
+                    .filter(|u| *u > now)
+                    .map(|u| format!("throttled:{}", u.duration_since(now).as_secs_f64().ceil() as u64))
+            };
+            if let Some(msg) = throttled_msg {
+                return Some(err(msg));
             }
             let cfg = LockConfig::load();
             let stored = cfg.password_hash.clone().unwrap_or_default();
@@ -700,7 +700,7 @@ fn pick_file(filter: Option<(&str, &str)>) -> Result<Option<String>, String> {
     } else if cfg!(target_os = "windows") {
         let (desc, pat) = filter.unwrap_or(("All files", "*.*"));
         let script = format!(
-            "Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.OpenFileDialog; $d.Filter='{desc} ({pat})|{pat}'; if($d.ShowDialog() -eq 'OK'){ $d.FileName }"
+            "Add-Type -AssemblyName System.Windows.Forms; $d=New-Object System.Windows.Forms.OpenFileDialog; $d.Filter='{desc} ({pat})|{pat}'; if($d.ShowDialog() -eq 'OK'){{ $d.FileName }}"
         );
         capture_text("powershell", &["-NoProfile", "-STA", "-Command", &script])
     } else if cfg!(target_os = "linux") {
@@ -749,7 +749,7 @@ fn pick_save_backup() -> Result<Option<String>, String> {
         )
     } else if cfg!(target_os = "windows") {
         let script = format!(
-            "Add-Type -AssemblyName System.Windows.Forms; $dir='{d}'; if(-not (Test-Path $dir)){{ $dir=$env:USERPROFILE }}; $d=New-Object System.Windows.Forms.SaveFileDialog; $d.FileName='whatrust-backup.json'; $d.InitialDirectory=$dir; if($d.ShowDialog() -eq 'OK'){ $d.FileName }",
+            "Add-Type -AssemblyName System.Windows.Forms; $dir='{d}'; if(-not (Test-Path $dir)){{ $dir=$env:USERPROFILE }}; $d=New-Object System.Windows.Forms.SaveFileDialog; $d.FileName='whatrust-backup.json'; $d.InitialDirectory=$dir; if($d.ShowDialog() -eq 'OK'){{ $d.FileName }}",
             d = downloads.display().to_string().replace('\'', "''")
         );
         capture_text("powershell", &["-NoProfile", "-STA", "-Command", &script])
@@ -1228,7 +1228,7 @@ pub fn handle_message_value(msg: &Value) -> Value {
                 }
                 match image::load_from_memory(&bytes) {
                     Ok(img) => {
-                        let (w, h) = img.dimensions();
+                        let (w, h) = (img.width(), img.height());
                         if w != h || !(32..=1024).contains(&w) {
                             return err("The icon must be a square image between 32 and 1024 px.");
                         }

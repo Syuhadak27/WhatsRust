@@ -76,8 +76,10 @@ impl Tray {
         // Left-click on the tray icon itself toggles the window (right
         // button opens the menu on most platforms and must not toggle).
         if let Ok(event) = TrayIconEvent::receiver().try_recv() {
-            if event.button == MouseButton::Left && event.button_state == MouseButtonState::Up {
-                return Some(TrayCommand::Show);
+            if let TrayIconEvent::Click { button, button_state, .. } = event {
+                if button == MouseButton::Left && button_state == MouseButtonState::Up {
+                    return Some(TrayCommand::Show);
+                }
             }
         }
         None
